@@ -1,2 +1,101 @@
-# Hub_Bulk_Updater
-Compare and bulk-update device states, room assignments, commands, and driver preferences across multiple Hubitat devices side by side—with automatic driver discovery, battery vs. mains indicators, and 1-click Undo.
+# Hub Bulk Updater for Hubitat Elevation
+
+**Hub Bulk Updater** (`rcHubBulkUpdater`) lets you compare, audit, and bulk-update device states, room assignments, custom commands, and driver preferences across groups of **Hubitat Elevation** devices side by side—directly on your hub without opening dozens of device pages one by one.
+
+---
+
+## What User Needs It Solves
+
+1. **Stop Opening Devices One by One to Change Driver Preferences**
+   Changing room assignments, ramp rates, power-restore modes, LED indicator colors, reporting thresholds, motion timeouts, auto-off timers, or driver logging across 20 switches, dimmers, or sensors normally requires opening and saving 20 separate device pages. Hub Bulk Updater puts every room, editable state, and driver preference into a single side-by-side matrix—triggering each driver's real `updated()` hardware lifecycle (including 2-stage dynamic gated preferences) in one pass.
+2. **Spot Mismatched Settings Across Identical Devices Instantly**
+   Every attribute and preference column header displays a live summary across your selected or visible devices (`= 80 %`, `Mixed: 2500 - 5000 K`, `Mixed (3 values)`), while inline comparison filters (`>50`, `<=3000`, `!=off`, `*`, `n/a`) immediately surface the one bulb, dimmer, or sensor configured differently from the rest.
+3. **Zero Manual Preference Setup (Built-In & Custom Drivers)**
+   Automatically authorizes all hub devices in the background and introspects both built-in and custom Groovy drivers on your hub—discovering preference titles, `enum` dropdown labels, numeric `min..max` ranges, and custom attribute setter commands automatically.
+4. **Battery vs. Mains Awareness & Mesh-Safe Radio Pacing**
+   An inline power icon before every device name distinguishes mains-powered repeaters and actuators (`Mains powered`) from battery-powered devices (`Battery powered (XX%)`, highlighted when `<= 20%`). Updates automatically skip devices that already match your target value (**Smart Diff Skip**) and step one device at a time at your configured pacing interval to keep Zigbee, Z-Wave, and Matter meshes responsive.
+5. **Safe Per-Device Diff Preview & 1-Click Undo Rollback**
+   Clicking **Review & Bulk Update** always opens a per-device summary of exact changes before a single command is sent, and every approved batch automatically records a pre-change snapshot under **Undo History** so you can restore previous states and preferences in one click.
+
+---
+
+## Using the Device Matrix
+
+### 1. Switching Views & Scoping Columns
+- **Field View Mode**: Use the dropdown in the **Device Matrix** header to switch between **Attributes Only** (default, blue columns), **Both Attributes & Preferences**, and **Driver Preferences Only** (teal columns).
+- **Checked-Device Column Scoping & Rare Columns**: Columns automatically scope to your checked devices (or visible rows when none are checked). When viewing more than 5 devices, attributes or preferences supported by only a single outlier device collapse into a `+N rare columns` toggle pill below the table so the matrix stays compact.
+- **Read-Only Devices Sub-Accordion**: Sensors, button controllers, and virtual devices that expose `0` editable attributes and `0` driver preferences are grouped cleanly inside the nested **Read-Only Devices** sub-accordion below the editable matrix (with full sorting and power icons).
+
+### 2. Filtering, Sorting & Selecting Devices
+- **Click Any Column Header to Sort**: Sort alphabetically or numerically ascending/descending on **Device**, **Room**, **Driver**, or any **Editable Attribute** / **Driver Preference** column.
+- **Inline Two-Row Header Filters**:
+  - **Select Column**: Toggle **Selected Only** (`filter` icon) to focus exclusively on checked rows; **Shift+Click** row checkboxes to select or clear a range.
+  - **Device Column**: Live text search (matches device name, room, driver, protocol, and `battery`/`mains`), **Category** dropdown (*Battery Powered*, *Bulbs & Color Lights*, *Dimmers & Levels*, *Fans*, *Locks*, *Mains Powered*, *Sensors & Battery*, *Switches & Outlets*, *Thermostats & TRVs*, *Window Shades & Blinds*), and **Protocol** dropdown (*Matter*, *Virtual*, *Virtual / LAN*, *Z-Wave*, *Zigbee*, *Hub Mesh / Linked*).
+  - **Room & Driver Columns**: Filter by **Room**, **Driver**, or **Capability**.
+  - **Attribute & Preference Columns**: Filter `enum`/`bool` columns via dropdown (including *Supported* and *n/a only*) or filter numeric/text columns using `80`, `=80`, `!=0`, `>50`, `>=75`, `<3000`, `<=2700`, `*` (supported), or `n/a`.
+
+### 3. 1-Click Copy, Review & Bulk Update
+- **Click-to-Copy & Mass Room Assignment**: Click any **Device** or **Driver** cell to copy all of that device's current values into the sticky bottom row, click any **Room**, attribute, or preference cell to copy just that value, or assign checked devices to any Hubitat **Room** (or `Unassigned`) from the bottom-row Room dropdown.
+- **Live Range Validation**: Numeric inputs in the bottom row display valid `min–max` placeholders and highlight out-of-range values before execution. Only fields with a value entered are updated; blank fields are left untouched.
+- **Review, Hardware Sync, Smart Diff Skip & Convergence Verification**: Click **Review & Bulk Update** to inspect every planned per-device operation (including smart bulb command consolidation and real driver `updated()` preference saves with automatic 2-stage dynamic preference unlocking). Devices already matching the target value are skipped automatically unless you toggle **Also re-send values to devices that already match**. After execution completes, updated cells show a 6-second convergence check confirmation when the hub reports the new value.
+
+### 4. Reload vs. Poll Hardware, Run Command & Undo History
+- **Reload (Zero Radio Traffic)**: Reads the latest stored attribute and preference values straight from Hubitat's database instantaneously without generating wireless mesh traffic.
+- **Advanced -> Poll Hardware**: Sends paced over-the-air `refresh()` radio commands across checked devices (after displaying a mesh/battery impact confirmation dialog) and reloads fresh readings.
+- **Advanced -> Run Command**: Invokes any supported capability or custom driver command (such as `configure()`, `flash()`, or parameterized custom commands) across checked devices with live per-device progress.
+- **Undo History**: Stores up to **15** pre-change snapshots (including previous Room assignments, driver preferences, and color-mode-aware CT vs. RGB bulb states) for 1-click paced rollback.
+
+---
+
+## How It Works
+
+### 1. Modular App & `#include` Library Architecture
+- Split across 1 app (`Hub Bulk Updater`) and 6 `#include` libraries (`UI`, `MatrixUI`, `MatrixJS`, `ActionsJS`, `Inspector`, `Executor`) for fast Groovy compilation and prewarmed immutable `/api/asset` CSS/JS bundles (`Cache-Control: private, max-age=31536000, immutable`).
+- Deduplicates capability and command catalogs once per unique driver (`driverCatalog`), memoizes preference metadata per driver, and automatically prunes stale driver schemas and bounds `state` snapshot storage (`<= 48 KB` undo history, `<= 64 KB` driver schema cache).
+- Drives multi-device command pacing asynchronously from the browser so Hubitat HTTP worker threads never block on server-side `pauseExecution()` sleeps.
+
+### 2. Security, TLS & Hub Login Security Compatibility
+- Enforces constant-time OAuth `access_token` verification (`HTTP 401`) on all endpoints plus separate `editor_key` write authorization (`HTTP 403`) in JSON request bodies on all state-mutating routes.
+- Uses 100% origin-relative URLs and `<meta name="referrer" content="same-origin">` for seamless compatibility across HTTP, HTTPS / self-signed TLS, Hub Login Security (`HUBSESSION` on or off), and reverse proxies.
+- Validates all preference keys against strict identifier patterns, blocks sensitive credential-like preference/attribute names (`token`, `password`, `secret`, `api_key`, etc.), bounds request collection sizes, and redacts credentials from all Hubitat log entries (with automatic 30-minute debug log shutoff).
+
+---
+
+## Installation
+
+### Via Hubitat Package Manager (Recommended)
+1. Open **Hubitat Package Manager (HPM)** on your hub.
+2. Search for **Hub Bulk Updater** (via **Search by Keywords** or **Browse by Tags**), or select **Install** -> **From a URL** and paste:
+   ```text
+   https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/packageManifest.json
+   ```
+3. Follow the prompts. HPM installs the **6 required libraries** (`Hub_Bulk_Updater_Libraries.zip`) plus **Hub Bulk Updater** and enables **OAuth** automatically.
+4. Go to **Apps** -> **Add User App** -> **Hub Bulk Updater** — the app installs on first open and automatically discovers your hub devices and drivers.
+
+### Manual Installation
+1. In Hubitat's sidebar, open **Developer Tools** -> **Libraries Code** and add all 6 library `.groovy` files (`HubBulkUpdaterActionsJS.groovy`, `HubBulkUpdaterExecutor.groovy`, `HubBulkUpdaterInspector.groovy`, `HubBulkUpdaterMatrixJS.groovy`, `HubBulkUpdaterMatrixUI.groovy`, `HubBulkUpdaterUI.groovy`), or import `Hub_Bulk_Updater_Libraries.zip` via **Developer Tools** -> **Bundles**.
+2. Open **Developer Tools** -> **Apps Code** -> **New App**, paste `Hub_Bulk_Updater.groovy`, and click **Save**.
+3. Click **OAuth** in the top toolbar -> **Enable OAuth in App** -> **Update**.
+4. Go to **Apps** -> **Add User App** -> **Hub Bulk Updater**.
+
+---
+
+## Configuration Reference (`Configure` / Gear Icon)
+
+| Setting | Default | Description |
+| :--- | :--- | :--- |
+| **Default Command Pacing Between Devices (`0`–`500 ms`)** | `75 ms` | Delay between consecutive per-device updates, hardware polls, custom commands, and Undo restores to prevent wireless mesh congestion. |
+| **Automatically run `configure()` after updating Driver Preferences** | `Off` | When enabled, automatically invokes `configure()` on drivers that support it whenever one or more Driver Preferences are updated. |
+| **Regenerate OAuth Token** | — | Immediately rotates both the OAuth `access_token` and write `editor_key`, invalidating any previously issued credentials. |
+| **Enable Info Logging** | `On` | Logs a single summary entry per bulk update, custom command run, and Undo rollback. |
+| **Enable Debug Logging** | `Off` | Enables verbose diagnostic logging and automatically turns itself off after 30 minutes. |
+
+---
+
+## Repository Policy
+
+This repository is a read-only release mirror maintained from the author's local workspace for Hubitat Package Manager distribution. External Pull Requests and GitHub Issues are disabled.
+
+## License
+
+Released under the [MIT License](LICENSE).

@@ -1,0 +1,30 @@
+{
+  "packageName": "Hub Bulk Updater",
+  "author": "Rasmus Christiansen",
+  "version": "1.0.0",
+  "minimumHEVersion": "2.4.0",
+  "dateReleased": "2026-12-15",
+  "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/LICENSE",
+  "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Bulk_Updater#readme",
+  "releaseNotes": "v1.0.0: Initial release — compare and bulk-update device states, room assignments, custom commands, and driver preferences side by side in a modern Hubitat UI2 Device Matrix with automatic built-in and custom driver discovery, real hardware driver sync, battery vs. mains power indicators, smart diff skipping, and 1-click Undo rollback.",
+  "bundles": [
+    {
+      "id": "8a1c3f50-4d2e-4f18-9b7a-110022334400",
+      "name": "Hub Bulk Updater Libraries",
+      "namespace": "rcHubBulkUpdater",
+      "location": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/Hub_Bulk_Updater_Libraries.zip",
+      "required": true
+    }
+  ],
+  "apps": [
+    {
+      "id": "8a1c3f50-4d2e-4f18-9b7a-110022334401",
+      "name": "Hub Bulk Updater",
+      "namespace": "rcHubBulkUpdater",
+      "location": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/Hub_Bulk_Updater.groovy",
+      "required": true,
+      "oauth": true,
+      "primary": true
+    }
+  ]
+}
