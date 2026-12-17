@@ -27,6 +27,8 @@ String getParentDashboardBundleJs() {
 String getMatrixCoreControllerJs() {
     return '''
   BOOT = BOOT || {};
+  var staleBkMain = document.getElementById("rcBackToParentWrap");
+  if (staleBkMain && staleBkMain.parentNode) staleBkMain.parentNode.removeChild(staleBkMain);
   var state = {
     devices: [],
     deviceById: {},

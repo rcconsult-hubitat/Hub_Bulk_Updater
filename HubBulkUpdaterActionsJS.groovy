@@ -467,7 +467,13 @@ String getMatrixActionsControllerJs() {
         : ('<span class="hbu-text-success">All ' + activePlan.alreadyMatchedDevCount + " matching device" + (activePlan.alreadyMatchedDevCount === 1 ? "" : "s") + " already have the requested value(s)</span> &mdash; 0 radio commands needed.");
 
       var forceToggleHtml = hasAnyPreMatched
-        ? ('<div id="hbuForceMatchWrap" class="mt-2"><label class="mdl-switch" for="hbuForceMatchingChk"><input type="checkbox" id="hbuForceMatchingChk" class="mdl-switch__input"' + (forceMatchingState ? " checked" : "") + '><span class="mdl-switch__label">Also re-send values to devices that already match</span></label></div>')
+        ? ('<div id="hbuForceMatchWrap" class="flex align-items-center mt-2 py-1">' +
+            '<div class="p-inputswitch p-component p-inputswitch-fixed-width mr-3' + (forceMatchingState ? " p-highlight" : "") + '" data-pc-name="inputswitch" data-pc-section="root" style="position:relative;">' +
+              '<input type="checkbox" role="switch" id="hbuForceMatchingChk" class="p-inputswitch-input" aria-checked="' + (forceMatchingState ? "true" : "false") + '"' + (forceMatchingState ? " checked" : "") + '>' +
+              '<span class="p-inputswitch-slider" data-pc-section="slider"></span>' +
+            '</div>' +
+            '<label for="hbuForceMatchingChk" class="ml-1 cursor-pointer pl-2 rc-pv-switch-label">Also re-send values to devices that already match</label>' +
+          '</div>')
         : "";
 
       var tablePartHtml = "";

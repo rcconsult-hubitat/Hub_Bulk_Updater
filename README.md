@@ -2,6 +2,17 @@
 
 **Hub Bulk Updater** (`rcHubBulkUpdater`) lets you compare, audit, and bulk-update device states, room assignments, custom commands, and driver preferences across groups of **Hubitat Elevation** devices side by side—directly on your hub without opening dozens of device pages one by one.
 
+![Hub Bulk Updater Device Matrix](docs/images/main-page-matrix.png)
+
+---
+
+## Documentation & Page Guides
+
+| Guide | What You'll Learn |
+| :--- | :--- |
+| **[Device Matrix, Bulk Updates & Undo Guide](docs/main-page.md)** | KPI cards, **Field View** modes (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`), live column summary pills & `+N rare columns`, two-row header filters & mains/battery power badges, automatic Command & Preference Inspector, click-to-copy & sticky bottom bulk row (with mass Room assignment & `min–max` validation), **Read-Only Devices**, **Review & Bulk Update** diff preview, **Smart Diff Skip**, 6-second convergence check, **Reload** vs. **Poll Hardware**, **Run Command**, and 15-snapshot **Undo History**. |
+| **[Configuration, Mesh Safety & Security](docs/configuration.md)** | All 3 collapsible **Configure** accordions with live summary badges: **Bulk Execution and Mesh Safety** (`0–500 ms` command pacing & optional auto-`configure()` after preference updates), **Security & OAuth Token** (`access_token` + `editor_key` rotation), and **Logging** (Info summaries & 30-minute auto-off Debug logging). |
+
 ---
 
 ## What User Needs It Solves

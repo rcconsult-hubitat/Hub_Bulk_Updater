@@ -104,7 +104,7 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
       <summary>
         <div class="hubitat-summary-left flex align-items-center gap-2">
           <span>Read-Only Devices</span>
-          <span id="readOnlyDevicesBadge" class="rc-sensor-badge">0 devices</span>
+          <span id="readOnlyDevicesBadge" class="rc-meta-pill">0 devices</span>
         </div>
         <div class="hubitat-summary-right">
           <span class="text-sm text-500 font-normal">0 editable attributes &amp; 0 driver preferences</span>

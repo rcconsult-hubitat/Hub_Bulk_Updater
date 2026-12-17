@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.1] - 2026-12-17
+
+### Changed
+- **Configuration Accordion Summary Badges & UI2 Polish**: Upgraded Configuration sections into collapsible Hubitat UI2 accordions with live-updating `.rc-meta-pill` summary badges, unified primary-blue UI2 back navigation, aligned PrimeVue modal switch and metadata pill styling, hardened `X-Editor-Key` / JSON BOM handling, and added multi-page `docs/` user guides with screenshots.
+
 ## [1.0.0] - 2026-12-15
 
 ### Added

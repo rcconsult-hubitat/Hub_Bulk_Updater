@@ -1,12 +1,12 @@
 {
   "packageName": "Hub Bulk Updater",
   "author": "Rasmus Christiansen",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimumHEVersion": "2.4.0",
-  "dateReleased": "2026-12-15",
+  "dateReleased": "2026-12-17",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Bulk_Updater#readme",
-  "releaseNotes": "v1.0.0: Initial release — compare and bulk-update device states, room assignments, custom commands, and driver preferences side by side in a modern Hubitat UI2 Device Matrix with automatic built-in and custom driver discovery, real hardware driver sync, battery vs. mains power indicators, smart diff skipping, and 1-click Undo rollback.",
+  "releaseNotes": "v1.0.1: Collapsible Configuration accordions with live status summary pills, unified Hubitat UI2 primary-blue back navigation, PrimeVue modal switch and metadata pill alignment, and multi-page GitHub user guides with screenshots.",
   "bundles": [
     {
       "id": "8a1c3f50-4d2e-4f18-9b7a-110022334400",

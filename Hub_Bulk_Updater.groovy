@@ -12,8 +12,8 @@ import java.util.regex.Pattern
 @Field static ConcurrentHashMap<String, String> STATIC_ASSET_CACHE = new ConcurrentHashMap<String, String>()
 @Field static ConcurrentHashMap<String, List<Map>> DRIVER_PREF_SCHEMA_CACHE = new ConcurrentHashMap<String, List<Map>>()
 @Field static ConcurrentHashMap<String, Map> DRIVER_STATIC_META_CACHE = new ConcurrentHashMap<String, Map>()
-@Field static final String APP_VERSION = "1.0.0"
-@Field static final String STATIC_BUNDLE_VERSION = "hbu35"
+@Field static final String APP_VERSION = "1.0.1"
+@Field static final String STATIC_BUNDLE_VERSION = "hbu38"
 @Field static final int MAX_UNDO_SNAPSHOTS = 15
 @Field static final int MAX_UNDO_HISTORY_STATE_BYTES = 49152
 @Field static final int MAX_DRIVER_SCHEMA_STATE_BYTES = 65536
@@ -112,7 +112,7 @@ definition(
     description: "Side-by-side UI2 device matrix to compare editable attributes & driver preferences, view battery vs. mains power icons, execute client-paced bulk updates, run bulk commands, and roll back via 1-click Undo.",
     category: "Utility",
     menu: "Apps",
-    version: "1.0.0",
+    version: "1.0.1",
     iconUrl: "",
     iconX2Url: "",
     installOnOpen: true,
@@ -383,7 +383,7 @@ private String extractProvidedOAuthToken() {
 private Map parseJsonBody() {
     try {
         if (request?.JSON instanceof Map) return (Map) request.JSON
-        String raw = request?.body?.toString()?.trim()
+        String raw = request?.body?.toString()?.replaceFirst("^\uFEFF", "")?.trim()
         if (raw) {
             def parsed = new groovy.json.JsonSlurper().parseText(raw)
             if (parsed instanceof Map) return (Map) parsed
@@ -405,7 +405,15 @@ private def rejectForbiddenEditor(String endpointName) {
 }
 
 private Boolean checkWriteEditorKey(Map body = null) {
-    String provided = (params?.editor_key ?: (body?.editor_key ?: "")).toString().trim()
+    String hdrKey = ""
+    try {
+        def hdrs = request?.headers
+        if (hdrs instanceof Map) {
+            def found = hdrs.find { k, v -> k?.toString()?.equalsIgnoreCase("X-Editor-Key") }?.value
+            hdrKey = ((found instanceof List) ? (found ? found[0]?.toString() : "") : (found?.toString() ?: "")).trim()
+        }
+    } catch (Exception ignored) {}
+    String provided = ((body?.editor_key ?: hdrKey) ?: "").toString().trim()
     return isEditorKeyValid(provided)
 }
 
