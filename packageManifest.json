@@ -6,6 +6,7 @@
   "dateReleased": "2026-12-17",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Bulk_Updater#readme",
+  "communityLink": "https://community.hubitat.com/t/release-hub-bulk-updater-modern-ui2-matrix-to-compare-bulk-edit-preferences-states-rooms/168331",
   "releaseNotes": "v1.0.1: Collapsible Configuration accordions with live status summary pills, unified Hubitat UI2 primary-blue back navigation, PrimeVue modal switch and metadata pill alignment, and multi-page GitHub user guides with screenshots.",
   "bundles": [
     {
