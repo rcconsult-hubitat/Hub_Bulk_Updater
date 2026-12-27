@@ -8,7 +8,7 @@
 
 ## Documentation & Page Guides
 
-| Guide | What You'll Learn |
+| Guide | What It Covers |
 | :--- | :--- |
 | **[Device Matrix, Bulk Updates & Undo Guide](docs/main-page.md)** | KPI cards, **Field View** modes (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`, `Rooms & Commands (All Devices)`), live column summary pills & `+N rare columns`, two-row header filters (including `Unassigned (No Room)`) & mains/battery power badges, automatic Command & Preference Inspector, click-to-copy & sticky bottom bulk row (with mass Room assignment & `min–max` validation), **Sensor, Button & Notification Devices**, **Review & Bulk Update** diff preview, **Smart Diff Skip**, 6-second convergence check, **Reload** vs. **Poll Hardware**, **Run Command**, and 15-snapshot **Undo History**. |
 | **[Configuration, Mesh Safety & Security](docs/configuration.md)** | All 3 collapsible **Configure** accordions with live summary badges: **Bulk Execution and Mesh Safety** (`0–500 ms` command pacing & optional auto-`configure()` after preference updates), **Security & OAuth Token** (`access_token` + `editor_key` rotation), and **Logging** (Info summaries & 30-minute auto-off Debug logging). |
@@ -91,21 +91,21 @@
 
 ---
 
-## Configuration Reference (`Configure` / Gear Icon)
+## Configuration Reference
 
-| Setting | Default | Description |
-| :--- | :--- | :--- |
-| **Default Command Pacing Between Devices (`0`–`500 ms`)** | `75 ms` | Delay between consecutive per-device updates, hardware polls, custom commands, and Undo restores to prevent wireless mesh congestion. |
-| **Automatically run `configure()` after updating Driver Preferences** | `Off` | When enabled, automatically invokes `configure()` on drivers that support it whenever one or more Driver Preferences are updated. |
-| **Regenerate OAuth Token** | — | Immediately rotates both the OAuth `access_token` and write `editor_key`, invalidating any previously issued credentials. |
-| **Enable Info Logging** | `On` | Logs a single summary entry per bulk update, custom command run, and Undo rollback. |
-| **Enable Debug Logging** | `Off` | Enables verbose diagnostic logging and automatically turns itself off after 30 minutes. |
+| Section | Setting | Default | Description |
+| :--- | :--- | :--- | :--- |
+| **Bulk Execution and Mesh Safety** | **Default Command Pacing Between Devices (`0`–`500 ms`)** | `75 ms` | Delay between consecutive per-device updates, hardware polls, custom commands, and Undo restores to prevent wireless mesh congestion. |
+| **Bulk Execution and Mesh Safety** | **Automatically run `configure()` after updating Driver Preferences** | `Off` | When enabled, automatically invokes `configure()` on drivers that support it whenever one or more Driver Preferences are updated. |
+| **Security & OAuth Token** | **Regenerate OAuth Token** | — | Immediately rotates both the OAuth `access_token` and write `editor_key`, invalidating any previously issued credentials. |
+| **Logging** | **Enable Info Logging** | `On` | Logs a single summary entry per bulk update, custom command run, and Undo rollback. |
+| **Logging** | **Enable Debug Logging** | `Off` | Enables verbose diagnostic logging and automatically turns itself off after 30 minutes. |
 
 ---
 
 ## Repository Policy
 
-This repository is a read-only release mirror maintained from the author's local workspace for Hubitat Package Manager distribution. External Pull Requests and GitHub Issues are disabled.
+This repository is a read-only release mirror maintained from the author's local workspace for **Hubitat Package Manager (HPM)** distribution. External Pull Requests and GitHub Issues are disabled.
 
 ## License
 

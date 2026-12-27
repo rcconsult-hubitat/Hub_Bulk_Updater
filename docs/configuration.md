@@ -1,14 +1,14 @@
-# Configuration, Mesh Safety & Security
-
-[← Back to Overview](../README.md) · [← Device Matrix & Bulk Actions](main-page.md)
+[← Back to Overview](../README.md) · [Main Dashboard](main-page.md) · **Configuration & Mesh Safety**
 
 ---
+
+# Configuration, Mesh Safety & Security — Hub Bulk Updater
 
 Click **Configure** (on the **Hub devices** KPI card or via the top-right gear icon) to tune inter-device wireless mesh pacing, automatic driver `configure()` behavior after preference saves, OAuth credential rotation, and Hubitat logging.
 
 ![Hub Bulk Updater Configuration](images/configuration.png)
 
-## Navigation & Live Summary Pills
+## Navigation & Live Summary Badges
 
 - **UI2 Blue Back Arrow (`←`) & `Next` / `Done` Button**: Click the blue left arrow in the top Hubitat toolbar or the bottom-right action button to save your settings and return to the [Device Matrix](main-page.md).
 - **3 Collapsible Accordions with Live `.rc-meta-pill` Badges**: Every section displays a live summary pill on the right (`Pacing: 75 ms · Auto-configure: Off`, `OAuth Active`, `Info On`) so you can verify all active settings at a glance even when panels are collapsed.
@@ -45,4 +45,4 @@ Controls what Hub Bulk Updater writes to **Hubitat Logs** (all entries are prefi
 
 ---
 
-[← Back to Overview](../README.md) · [← Device Matrix & Bulk Actions](main-page.md)
+[← Back to Overview](../README.md) · [Main Dashboard](main-page.md) · **Configuration & Mesh Safety**

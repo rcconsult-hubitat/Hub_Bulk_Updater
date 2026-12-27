@@ -1,4 +1,6 @@
-# Changelog
+# Changelog — Hub Bulk Updater
+
+All notable user-facing changes to **Hub Bulk Updater** (`rcHubBulkUpdater`) are documented in this file.
 
 ## [1.0.2] - 2026-12-27
 

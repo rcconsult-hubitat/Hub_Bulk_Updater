@@ -1,8 +1,8 @@
-# Device Matrix, Bulk Updates, Commands & Undo History
-
-[← Back to Overview](../README.md) · [Configuration & Mesh Safety →](configuration.md)
+[← Back to Overview](../README.md) · **Main Dashboard** · [Configuration & Mesh Safety](configuration.md)
 
 ---
+
+# Device Matrix, Bulk Updates, Commands & Undo History — Hub Bulk Updater
 
 The **Hub Bulk Updater** main page puts every device's Hubitat **Room**, editable capability or custom attributes, and built-in or custom **Driver Preferences** into a single side-by-side matrix—sorted alphabetically (`A–Z, æ, ø, å`) by default so you can audit mismatched settings and apply paced hardware updates across dozens of devices in one pass.
 
@@ -122,4 +122,4 @@ Every approved **Review & Bulk Update** batch automatically records a pre-change
 
 ---
 
-[← Back to Overview](../README.md) · [Configuration & Mesh Safety →](configuration.md)
+[← Back to Overview](../README.md) · **Main Dashboard** · [Configuration & Mesh Safety](configuration.md)
