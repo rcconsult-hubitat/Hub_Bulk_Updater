@@ -72,6 +72,17 @@
 
 ---
 
+## Hub Footprint, Memory & Storage
+
+| Resource | Footprint & Bounds |
+| :--- | :--- |
+| **Code & HPM Bundle Size** | `1` App + `6` `#include` Libraries — **`372 KB`** Groovy source (`6,931` lines; **`~82 KB`** compressed HPM library `.zip`) |
+| **File Manager Disk Storage** | **`0 KB`** (writes zero files to Hubitat File Manager) |
+| **App `state` & Steady-State RAM** | **`~5–112 KB`** bounded app `state` (OAuth/editor keys plus up to `15` Undo snapshots capped at `48 KB` in `state.undoHistory` and up to `128` discovered driver schemas capped at `64 KB` in `state.discoveredDriverSchemas`; UI bundle cache capped at `16` entries). *Platform compile note:* HPM install/update expands committed JVM memory (`freeOSMemory`) by `~12–20 MB` during `groovyc` compilation |
+| **Background CPU & Timers** | **`0%` background CPU** — registers **`0` device event subscriptions and `0` scheduled background jobs** when the app page is closed |
+
+---
+
 ## Installation
 
 ### Via Hubitat Package Manager (Recommended)
@@ -100,6 +111,15 @@
 | **Security & OAuth Token** | **Regenerate OAuth Token** | — | Immediately rotates both the OAuth `access_token` and write `editor_key`, invalidating any previously issued credentials. |
 | **Logging** | **Enable Info Logging** | `On` | Logs a single summary entry per bulk update, custom command run, and Undo rollback. |
 | **Logging** | **Enable Debug Logging** | `Off` | Enables verbose diagnostic logging and automatically turns itself off after 30 minutes. |
+
+---
+
+## Troubleshooting, Upgrades & Data Preservation
+
+- **In-Place HPM Upgrades**: Updating via Hubitat Package Manager preserves your selected device pool, command pacing setting, OAuth/editor keys, and saved Undo snapshots automatically. See [CHANGELOG.md](CHANGELOG.md) for release history.
+- **Uninstallation & Data Preservation**: Removing the app cleanly clears all runtime static caches and app `state` (without touching any existing Hubitat File Manager files or any device preferences/room assignments already applied to your devices).
+- **Sensors & Devices Without Editable Driver Preferences**: Pure read-only sensors, button controllers, or virtual notification devices that expose `0` editable driver preferences appear under the **Sensor, Button & Notification Devices** summary sub-accordion and can be bulk-assigned to Rooms or sent device commands (`refresh`, `configure`, etc.) by switching **Field View** to **Rooms & Commands (All Devices)**.
+- **Battery-Powered / Sleepy Zigbee & Z-Wave Devices**: Driver preference writes saved to Hubitat's database take effect on the hub immediately, while radio configuration frames on sleepy battery sensors apply on the device's next wake-up interval (indicated by the battery power badge in the matrix).
 
 ---
 
