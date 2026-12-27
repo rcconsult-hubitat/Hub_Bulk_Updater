@@ -500,6 +500,7 @@ Map executeBulkChangesPayload(Map body) {
     Map<String, Map> undoDevices = new LinkedHashMap<String, Map>()
     int totalOpsExecuted = 0
     int devicesTouched = 0
+    int failedDevicesCount = 0
 
     for (int idx = 0; idx < rawChanges.size(); idx++) {
         def item = rawChanges[idx]
@@ -574,6 +575,7 @@ Map executeBulkChangesPayload(Map body) {
         }
 
         devicesTouched++
+        if (!errors.isEmpty()) failedDevicesCount++
         results.add([
             deviceId   : devId,
             displayName: devName,
@@ -592,7 +594,8 @@ Map executeBulkChangesPayload(Map body) {
             undoId = pushUndoSnapshotRecord(summaryText, undoDevices, undoBatchId)
         }
         if (body?.silentBatchStep != true) {
-            infoLog(summaryText)
+            String logSummary = (failedDevicesCount > 0) ? "${summaryText} (${failedDevicesCount} device step error(s))" : summaryText
+            infoLog(logSummary)
         }
     }
 

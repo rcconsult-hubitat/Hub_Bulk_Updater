@@ -57,7 +57,7 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
   <summary>
     <div class="hubitat-summary-left flex align-items-center">
       <span>Device Matrix</span>
-      <span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question text-base"></i><span class="rc-help-popup">All built-in and custom driver preferences (with dropdown options), custom attribute setters, and battery vs. mains power indicators are discovered automatically from your hub. Filter directly inside any column header (Selected Only under Select, Search / Category / Protocol under Device, Room under Room, Driver / Capability under Driver, or per-column attribute/preference values), click any column title to sort, click a <strong>Device</strong>, <strong>Driver</strong>, <strong>Room</strong>, or value cell to copy values into the bottom row, and click <strong>Review &amp; Bulk Update</strong> to preview and run per-device updates live.</span></span>
+      <span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question text-base"></i><span class="rc-help-popup">All built-in and custom driver preferences (with dropdown options), custom attribute setters, Hubitat Rooms, and battery vs. mains power indicators are discovered automatically from your hub. Switch to <strong>Rooms &amp; Commands (All Devices)</strong> anytime to include sensor, button, and notification-only devices for bulk Room assignment or custom commands. Filter directly inside any column header (Selected Only under Select, Search / Category / Protocol under Device, Room including <strong>Unassigned (No Room)</strong> under Room, Driver / Capability under Driver, or per-column attribute/preference values), click any column title to sort, click a <strong>Device</strong>, <strong>Driver</strong>, <strong>Room</strong>, or value cell to copy values into the bottom row, and click <strong>Review &amp; Bulk Update</strong> to preview and run per-device updates live.</span></span>
     </div>
     <div class="hubitat-summary-right">
       <div id="hbuSummaryControls" class="hbu-summary-controls flex flex-wrap align-items-center gap-2">
@@ -65,6 +65,7 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
           <option value="attrs" selected>Attributes Only</option>
           <option value="both">Both Attributes &amp; Preferences</option>
           <option value="prefs">Driver Preferences Only</option>
+          <option value="rooms">Rooms &amp; Commands (All Devices)</option>
         </select>
         <button type="button" id="resetFiltersBtn" class="p-button p-component reliability-action-button p-button-rounded rc-sensor-mini-btn white-space-nowrap" title="Reset all column header filters">
           <span class="p-button-icon p-button-icon-left fa-regular fa-filter-slash"></span><span class="p-button-label">Reset</span>
@@ -96,6 +97,7 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
         <span id="driverSyncStatusPill" class="rc-meta-pill text-sm" style="display:none;"><i class="fa-regular fa-spinner fa-spin"></i><span>Scanning hub drivers...</span></span>
       </div>
       <div class="flex flex-wrap align-items-center gap-2 ml-auto">
+        <button type="button" id="hiddenViewMatchesBtn" class="rc-rare-cols-pill" data-switch-field-view="rooms" style="display:none;"></button>
         <button type="button" id="toggleRareColsBtn" class="rc-rare-cols-pill" style="display:none;"></button>
       </div>
     </div>
@@ -103,18 +105,23 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
     <details id="readOnlyDevicesAccordion" class="p-card p-component border-1 surface-border border-round-lg shadow-none hubitat-accordion rc-sub-accordion">
       <summary>
         <div class="hubitat-summary-left flex align-items-center gap-2">
-          <span>Read-Only Devices</span>
+          <span>Sensor, Button &amp; Notification Devices</span>
           <span id="readOnlyDevicesBadge" class="rc-meta-pill">0 devices</span>
         </div>
         <div class="hubitat-summary-right">
-          <span class="text-sm text-500 font-normal">0 editable attributes &amp; 0 driver preferences</span>
+          <span class="text-sm text-500 font-normal">0 editable attributes &amp; 0 driver preferences &middot; Room &amp; Command capable</span>
           <span class="hubitat-accordion-icon"><i class="fa-regular fa-chevron-down"></i></span>
         </div>
       </summary>
       <div class="rc-sub-accordion-body">
-        <div class="rc-sub-accordion-banner flex align-items-center gap-3">
-          <span class="flex align-items-center justify-content-center border-circle flex-shrink-0 w-2rem h-2rem p-tag p-tag-info" aria-hidden="true"><i class="fa-regular fa-circle-info text-sm"></i></span>
-          <div class="text-sm text-600 line-height-3">Devices listed below expose <strong>0 editable attributes</strong> and <strong>0 driver preferences</strong> (such as read-only sensors, button controllers, or virtual devices without writable commands or settings), so they cannot be modified in the editable matrix above.</div>
+        <div class="rc-sub-accordion-banner flex flex-wrap align-items-center justify-content-between gap-3">
+          <div class="flex align-items-center gap-3 flex-1 min-w-0">
+            <span class="flex align-items-center justify-content-center border-circle flex-shrink-0 w-2rem h-2rem p-tag p-tag-info" aria-hidden="true"><i class="fa-regular fa-circle-info text-sm"></i></span>
+            <div class="text-sm text-600 line-height-3">Devices listed below expose <strong>0 editable attributes</strong> and <strong>0 driver preferences</strong> (such as notification-only child devices, sensors, button controllers, or virtual status devices). They are hidden in Attribute and Preference views to keep columns compact, while remaining fully editable for <strong>Room assignments</strong> and <strong>Custom Commands</strong> in <strong>Rooms &amp; Commands (All Devices)</strong> view.</div>
+          </div>
+          <button type="button" class="p-button p-component reliability-action-button p-button-rounded rc-sensor-mini-btn white-space-nowrap flex-shrink-0" data-switch-field-view="rooms" title="Show all hub devices in the Device Matrix to assign Rooms or run Custom Commands">
+            <span class="p-button-icon p-button-icon-left fa-regular fa-bed-front"></span><span class="p-button-label">Open in Matrix</span>
+          </button>
         </div>
         <div id="readOnlyDevicesListBox"></div>
       </div>
@@ -193,13 +200,6 @@ ${scriptBlockHtml}
 
 String getMatrixExtraCssBlock() {
     return '''
-.rc-sensor-badge {
-  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; gap: 0.375rem;
-  font-family: var(--font-family, Roboto, Helvetica, Arial, sans-serif); font-size: 0.875rem; font-weight: 600; line-height: 1.25;
-  padding: 0.25rem 0.75rem; border-radius: 999px;
-  border: 1px solid var(--surface-border, var(--border-color)); background: var(--surface-ground, transparent);
-  color: var(--text-color-secondary, var(--text-secondary)); white-space: nowrap;
-}
 .hbu-summary-controls { font-size: 1rem; font-weight: 400; cursor: default; }
 .hbu-hdr-flt-group { display: flex; align-items: center; gap: 0.375rem; width: 100%; min-width: 0; }
 .hbu-hdr-flt-group > .hbu-hdr-flt-dd { flex: 1 1 0; min-width: 110px; }

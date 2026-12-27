@@ -577,17 +577,10 @@ String getMatrixCoreControllerJs() {
   }
 
   function matchesFieldView(d, fv) {
+    if (fv === "rooms") return true;
     if (fv === "prefs") return hasDriverPreferences(d);
     if (fv === "both") return isEditableDevice(d);
     return hasEditableAttributes(d);
-  }
-
-  function getEditableDevicesTotalCount() {
-    var cnt = 0;
-    for (var i = 0; i < state.devices.length; i++) {
-      if (isEditableDevice(state.devices[i])) cnt++;
-    }
-    return cnt;
   }
 
   function getReadOnlyDevices() {
@@ -619,14 +612,51 @@ String getMatrixCoreControllerJs() {
     { value: "cat:shades", label: "Window Shades & Blinds" }
   ];
 
-  function hasAnyActiveFilter() {
+  function hasAnyMetaFilter() {
     var f = state.filters || {};
-    if (f.search || f.selectedOnly || f.category || f.room || f.capability || f.driver || f.protocol) return true;
+    return Boolean(f.search || f.selectedOnly || f.category || f.room || f.capability || f.driver || f.protocol);
+  }
+
+  function hasAnyActiveFilter() {
+    if (hasAnyMetaFilter()) return true;
+    var f = state.filters || {};
     var cf = f.colFilters || {};
     for (var k in cf) {
       if (Object.prototype.hasOwnProperty.call(cf, k) && !isEmptyVal(cf[k])) return true;
     }
     return false;
+  }
+
+  function deviceMatchesMetaFilters(d) {
+    var q = (state.filters.search || "").trim().toLowerCase();
+    var cat = state.filters.category || "";
+    var rm = state.filters.room || "";
+    var cap = state.filters.capability || "";
+    var drv = state.filters.driver || "";
+    var proto = state.filters.protocol || "";
+    if (state.filters.selectedOnly && !state.selectedIds[d.id]) return false;
+    if (cat && !matchesCategory(d, cat)) return false;
+    if (rm && (d.room || "Unassigned") !== rm) return false;
+    if (drv && d.driver !== drv) return false;
+    if (proto && d.protocol !== proto) return false;
+    if (cap && (!d.capabilities || d.capabilities.indexOf(cap) < 0)) return false;
+    if (q) {
+      var hay = (d.displayName + " " + (d.label || "") + " " + (d.name || "") + " " + (d.room || "Unassigned") + " " + d.driver + " " + d.protocol + " " + (d.powerSource || "")).toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }
+
+  function countHiddenMatchingDevicesInAllDevicesView() {
+    var fv = (state.filters && state.filters.fieldView) || "attrs";
+    if (fv === "rooms") return 0;
+    var extra = 0;
+    for (var i = 0; i < state.devices.length; i++) {
+      var d = state.devices[i];
+      if (matchesFieldView(d, fv)) continue;
+      if (deviceMatchesMetaFilters(d)) extra++;
+    }
+    return extra;
   }
 
   function hasColFilterForColumn(kind, key) {
@@ -715,6 +745,7 @@ String getMatrixCoreControllerJs() {
     var prefLblMaps = {};
     for (var ck in colFlts) {
       if (!Object.prototype.hasOwnProperty.call(colFlts, ck) || isEmptyVal(colFlts[ck])) continue;
+      if (fv === "rooms") continue;
       if (fv === "attrs" && ck.indexOf("pref:") === 0) continue;
       if (fv === "prefs" && ck.indexOf("attr:") === 0) continue;
       activeColFltKeys.push(ck);
@@ -733,16 +764,7 @@ String getMatrixCoreControllerJs() {
     for (var i = 0; i < state.devices.length; i++) {
       var d = state.devices[i];
       if (!matchesFieldView(d, fv)) continue;
-      if (state.filters.selectedOnly && !state.selectedIds[d.id]) continue;
-      if (cat && !matchesCategory(d, cat)) continue;
-      if (rm && d.room !== rm) continue;
-      if (drv && d.driver !== drv) continue;
-      if (proto && d.protocol !== proto) continue;
-      if (cap && (!d.capabilities || d.capabilities.indexOf(cap) < 0)) continue;
-      if (q) {
-        var hay = (d.displayName + " " + (d.label || "") + " " + (d.name || "") + " " + d.room + " " + d.driver + " " + d.protocol + " " + (d.powerSource || "")).toLowerCase();
-        if (hay.indexOf(q) < 0) continue;
-      }
+      if (!deviceMatchesMetaFilters(d)) continue;
       var passCols = true;
       for (var cfIdx = 0; cfIdx < activeColFltKeys.length; cfIdx++) {
         var cTok = activeColFltKeys[cfIdx];
@@ -790,7 +812,7 @@ String getMatrixCoreControllerJs() {
   function getAllSelectedDeviceIds() {
     var ids = [];
     for (var k in state.selectedIds) {
-      if (state.selectedIds[k] && state.deviceById[k] && isEditableDevice(state.deviceById[k])) ids.push(k);
+      if (state.selectedIds[k] && state.deviceById[k]) ids.push(k);
     }
     return ids;
   }
@@ -809,11 +831,13 @@ String getMatrixCoreControllerJs() {
 
   function getNonEmptyBulkDraft() {
     var fv = (state.filters && state.filters.fieldView) || "attrs";
+    var includeAttrs = (fv === "attrs" || fv === "both");
+    var includePrefs = (fv === "prefs" || fv === "both");
     var roomVal = (state.bulkDraft && !isEmptyVal(state.bulkDraft.room)) ? String(state.bulkDraft.room).trim() : "";
     var attrs = {};
     var prefs = {};
     var count = roomVal ? 1 : 0;
-    if (fv !== "prefs") {
+    if (includeAttrs) {
       var srcA = (state.bulkDraft && state.bulkDraft.attributes) || {};
       for (var ak in srcA) {
         if (Object.prototype.hasOwnProperty.call(srcA, ak) && !isEmptyVal(srcA[ak])) {
@@ -822,7 +846,7 @@ String getMatrixCoreControllerJs() {
         }
       }
     }
-    if (fv !== "attrs") {
+    if (includePrefs) {
       var srcP = (state.bulkDraft && state.bulkDraft.preferences) || {};
       for (var pk in srcP) {
         if (Object.prototype.hasOwnProperty.call(srcP, pk) && !isEmptyVal(srcP[pk])) {
@@ -833,7 +857,7 @@ String getMatrixCoreControllerJs() {
     }
     return { room: roomVal, attributes: attrs, preferences: prefs, count: count };
   }
-
+''' + "\n" + '''
   function ensurePrefOptionLabelMap(pMeta) {
     if (!pMeta) return null;
     if (pMeta._optLabelMap) return pMeta._optLabelMap;
@@ -939,8 +963,8 @@ String getMatrixCoreControllerJs() {
     ];
 
     var fv = (state.filters && state.filters.fieldView) || "attrs";
-    var includeAttrs = (fv !== "prefs");
-    var includePrefs = (fv !== "attrs");
+    var includeAttrs = (fv === "attrs" || fv === "both");
+    var includePrefs = (fv === "prefs" || fv === "both");
 
     var attrCols = [];
     if (includeAttrs && state.schema && Array.isArray(state.schema.attributeColumns)) {
@@ -1002,11 +1026,20 @@ String getMatrixCoreControllerJs() {
     var dev = state.deviceById[devId];
     if (!dev) return;
     var fv = (state.filters && state.filters.fieldView) || "attrs";
-    var nextAttrs = (fv === "prefs") ? (state.bulkDraft.attributes || {}) : {};
-    var nextPrefs = (fv === "attrs") ? (state.bulkDraft.preferences || {}) : {};
+    if (fv === "rooms") {
+      var rmVal = dev.room || "Unassigned";
+      setBulkDraftField("room", "room", rmVal);
+      showInlineNotice("Copied Room = " + rmVal + " from '" + dev.displayName + "'.", false);
+      renderMatrix();
+      return;
+    }
+    var includeAttrs = (fv === "attrs" || fv === "both");
+    var includePrefs = (fv === "prefs" || fv === "both");
+    var nextAttrs = includeAttrs ? {} : (state.bulkDraft.attributes || {});
+    var nextPrefs = includePrefs ? {} : (state.bulkDraft.preferences || {});
     var copiedCount = 0;
 
-    if (fv !== "prefs" && dev.attributes) {
+    if (includeAttrs && dev.attributes) {
       for (var ak in dev.attributes) {
         if (!Object.prototype.hasOwnProperty.call(dev.attributes, ak)) continue;
         var arec = dev.attributes[ak];
@@ -1016,7 +1049,7 @@ String getMatrixCoreControllerJs() {
         }
       }
     }
-    if (fv !== "attrs" && dev.preferences) {
+    if (includePrefs && dev.preferences) {
       for (var pk in dev.preferences) {
         if (!Object.prototype.hasOwnProperty.call(dev.preferences, pk)) continue;
         var prec = dev.preferences[pk];
@@ -1126,7 +1159,7 @@ String getMatrixCoreControllerJs() {
     var box = el("readOnlyDevicesListBox");
     if (!box) return;
     if (roList.length === 0) {
-      box.innerHTML = '<div class="p-3 text-center text-600 text-sm surface-ground border-1 surface-border border-round-lg">No read-only devices found &mdash; every device on your hub exposes at least one editable attribute or driver preference in the matrix above.</div>';
+      box.innerHTML = '<div class="p-3 text-center text-600 text-sm surface-ground border-1 surface-border border-round-lg">Every device on your hub exposes at least one editable attribute or driver preference in the matrix above.</div>';
       return;
     }
     var roCols = [
@@ -1210,14 +1243,14 @@ String getMatrixCoreControllerJs() {
       if (ha || hp) editCnt++;
     }
     var roCnt = devCnt - editCnt;
-    var rmCnt = (state.filtersMeta.rooms || []).length;
+    var rmCnt = getSortedRoomNamesList().length;
     var drvCnt = (state.filtersMeta.drivers || []).length;
 
     if (el("kpiAuthorizedDevCnt")) el("kpiAuthorizedDevCnt").textContent = String(devCnt);
     if (el("kpiDeviceSubSummary")) {
-      el("kpiDeviceSubSummary").textContent = attrDevCnt + " with attributes · " + prefDevCnt + " with preferences · " + rmCnt + " room" + (rmCnt === 1 ? "" : "s") + (roCnt > 0 ? (" · " + roCnt + " read-only") : "");
+      el("kpiDeviceSubSummary").textContent = attrDevCnt + " with attributes · " + prefDevCnt + " with preferences · " + rmCnt + " room" + (rmCnt === 1 ? "" : "s") + (roCnt > 0 ? (" · " + roCnt + " room/command-only") : "");
     }
-    if (el("statusAuthorizedDevTxt")) el("statusAuthorizedDevTxt").textContent = devCnt + " hub device" + (devCnt === 1 ? "" : "s") + " available (" + editCnt + " editable" + (roCnt > 0 ? (", " + roCnt + " read-only") : "") + ")";
+    if (el("statusAuthorizedDevTxt")) el("statusAuthorizedDevTxt").textContent = devCnt + " hub device" + (devCnt === 1 ? "" : "s") + " available (" + editCnt + " with attributes/preferences" + (roCnt > 0 ? (", " + roCnt + " room/command-only") : "") + ")";
 
     var attrColsList = (state.schema && Array.isArray(state.schema.attributeColumns)) ? state.schema.attributeColumns : [];
     var attrFieldCnt = 0;
@@ -1312,6 +1345,16 @@ String getMatrixCoreControllerJs() {
     }
     names.sort(byAlpha);
     return names;
+  }
+
+  function getRoomFilterOptions() {
+    var names = getSortedRoomNamesList();
+    var opts = [{ value: "Unassigned", label: "Unassigned (No Room)" }];
+    for (var i = 0; i < names.length; i++) {
+      opts.push({ value: names[i], label: names[i] });
+    }
+    opts.sort(function(a, b) { return byAlpha(a.label, b.label); });
+    return opts;
   }
 
   function renderBulkControlHtml(kind, colMeta) {
@@ -1506,8 +1549,21 @@ String getMatrixCoreControllerJs() {
     }
 
     var fv = (state.filters && state.filters.fieldView) || "attrs";
-    if (el("legendAttrDotWrap")) el("legendAttrDotWrap").style.display = (fv !== "prefs") ? "inline-flex" : "none";
-    if (el("legendPrefDotWrap")) el("legendPrefDotWrap").style.display = (fv !== "attrs") ? "inline-flex" : "none";
+    if (el("legendAttrDotWrap")) el("legendAttrDotWrap").style.display = (fv === "attrs" || fv === "both") ? "inline-flex" : "none";
+    if (el("legendPrefDotWrap")) el("legendPrefDotWrap").style.display = (fv === "prefs" || fv === "both") ? "inline-flex" : "none";
+    if (el("readOnlyDevicesAccordion")) el("readOnlyDevicesAccordion").style.display = (fv === "rooms") ? "none" : "";
+
+    var hiddenMatchCnt = countHiddenMatchingDevicesInAllDevicesView();
+    var hiddenBtn = el("hiddenViewMatchesBtn");
+    if (hiddenBtn) {
+      if (visible.length > 0 && hasAnyMetaFilter() && hiddenMatchCnt > 0) {
+        hiddenBtn.style.display = "inline-flex";
+        hiddenBtn.textContent = "+" + hiddenMatchCnt + " matching device" + (hiddenMatchCnt === 1 ? "" : "s") + " in Rooms & Commands";
+        hiddenBtn.title = "Switch to Rooms & Commands (All Devices) view to also show " + hiddenMatchCnt + " matching device" + (hiddenMatchCnt === 1 ? "" : "s") + " without editable attributes/preferences";
+      } else {
+        hiddenBtn.style.display = "none";
+      }
+    }
 
     var rareBtn = el("toggleRareColsBtn");
     var emptyEl = el("emptyMatrixState");
@@ -1607,7 +1663,7 @@ String getMatrixCoreControllerJs() {
     for (var fic = 0; fic < cols.idCols.length; fic++) {
       if (cols.idCols[fic].key === "room") {
         fltRowHtml += '<th><div class="hbu-hdr-flt-group">' +
-          renderHeaderMetaSelectHtml("room", "All Rooms", state.filtersMeta.rooms || [], state.filters.room, "Filter by Room") +
+          renderHeaderMetaSelectHtml("room", "All Rooms", getRoomFilterOptions(), state.filters.room, "Filter by Room") +
           "</div></th>";
       } else if (cols.idCols[fic].key === "driver") {
         fltRowHtml += '<th><div class="hbu-hdr-flt-group">' +
@@ -1647,7 +1703,15 @@ String getMatrixCoreControllerJs() {
     var tbodyHtml = "";
     if (visible.length === 0) {
       var totalColCount = 2 + cols.idCols.length + cols.attrCols.length + cols.prefCols.length;
-      tbodyHtml = '<tr><td colspan="' + totalColCount + '" class="p-4 text-center text-600 text-sm">No devices match the active header filters. Adjust any column filter above or click <strong>Reset</strong> in the Device Matrix header.</td></tr>';
+      if (hiddenMatchCnt > 0) {
+        var viewNameHint = (fv === "prefs") ? "driver preferences" : ((fv === "both") ? "editable attributes or driver preferences" : "editable attributes");
+        tbodyHtml = '<tr><td colspan="' + totalColCount + '" class="p-4 text-center text-600 text-sm"><div class="flex flex-column align-items-center justify-content-center gap-2">' +
+          "<div>No devices with " + viewNameHint + " match the active filters, while <strong>" + hiddenMatchCnt + " hub device" + (hiddenMatchCnt === 1 ? "" : "s") + "</strong> match across all devices.</div>" +
+          '<button type="button" class="p-button p-component p-button-primary p-button-rounded rc-sensor-mini-btn white-space-nowrap" data-switch-field-view="rooms"><span class="p-button-icon p-button-icon-left fa-regular fa-bed-front"></span><span class="p-button-label">Show ' + hiddenMatchCnt + ' in Rooms &amp; Commands (All Devices)</span></button>' +
+          "</div></td></tr>";
+      } else {
+        tbodyHtml = '<tr><td colspan="' + totalColCount + '" class="p-4 text-center text-600 text-sm">No devices match the active header filters. Adjust any column filter above or click <strong>Reset</strong> in the Device Matrix header.</td></tr>';
+      }
     }
     for (var r = 0; r < visible.length; r++) {
       var d = visible[r];

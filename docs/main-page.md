@@ -18,7 +18,7 @@ The **Hub Bulk Updater** main page puts every device's Hubitat **Room**, editabl
 - **`Configure` (gear icon)**: Opens [Configuration & Mesh Safety](configuration.md) to adjust inter-device command pacing, auto-`configure()` behavior, OAuth tokens, and logging.
 
 ### 3-Column KPI Summary Cards
-1. **Hub devices**: Displays your total discovered device count along with a breakdown of devices exposing editable attributes, devices exposing driver preferences, and active Hubitat rooms (for example, `43 with attributes · 67 with preferences · 8 rooms`), plus a quick **Configure** pill button.
+1. **Hub devices**: Displays your total discovered device count along with a breakdown of devices exposing editable attributes, devices exposing driver preferences, active Hubitat rooms, and any room/command-only devices (for example, `43 with attributes · 67 with preferences · 8 rooms`), plus a quick **Configure** pill button.
 2. **Editable fields**: Shows the total number of distinct editable attributes and driver preferences discovered across your hub's active drivers (for example, `8 attributes · 27 driver preferences · 11 drivers`).
 3. **Undo snapshots**: Shows how many pre-change rollback snapshots are currently stored (up to **15** saved), including the timestamp and device count of your most recent batch.
 
@@ -34,8 +34,9 @@ In the **Device Matrix** accordion header, three controls shape what columns and
   - **Attributes Only** *(Default)*: Displays editable device states (`switch`, `level`, `colorTemperature`, `hue`, `saturation`, `thermostatSetpoint`, `position`, and custom writable attributes), marked with a **blue** indicator dot.
   - **Both Attributes & Preferences**: Displays editable attributes side by side with built-in and custom driver preferences in one unified table.
   - **Driver Preferences Only**: Focuses exclusively on driver settings (ramp rates, power-restore modes, LED indicator colors, reporting intervals, motion timeouts, auto-off timers, driver logging toggles), marked with a **teal** indicator dot.
-- **Reset**: Clears all active column header filters and restores all rows immediately.
-- **Reload**: Performs an instant, **zero-radio-traffic** database read of the latest stored attribute and preference values straight from Hubitat.
+  - **Rooms & Commands (All Devices)**: Displays **100% of hub devices**—including notification-only child devices, sensors, button controllers, and virtual status devices—in a compact `[Select | Device | Room | Driver]` matrix for bulk Room assignment and Custom Commands. Whenever you search or filter in Attribute/Preference views and matching devices exist outside the current view, Hub Bulk Updater displays a 1-click button to reveal them in **Rooms & Commands (All Devices)**.
+- **Reset**: Clears all active column header filters and restores rows immediately.
+- **Reload**: Performs an instant, **zero-radio-traffic** database read of the latest stored attribute and preference values straight from Hubitat (displaying live `Reloading...` / `Reloaded` status directly inside the button).
 
 ### Live Column Summary Pills & `+N rare columns`
 - **Live Column Summaries**: Beneath every attribute and preference column title, a live summary line aggregates values across your checked devices (or all visible rows when none are checked)—for example, `= 2703 K`, `= 80 %`, `Mixed: 2500 - 5000 K`, or `Mixed (3 values)`—so a single misconfigured bulb, dimmer, or sensor stands out immediately.
@@ -61,7 +62,7 @@ Click **any** column title (**Device**, **Room**, **Driver**, or any **Editable 
 | :--- | :--- |
 | **Select (`☐` / Filter icon)** | Header checkbox selects or clears all visible rows (**Shift+Click** row checkboxes to select a range). Click the **filter icon** underneath to toggle **Selected Only** mode and hide unchecked rows. |
 | **Device** | **Search...** text box (matches device name, room, driver, protocol, and `battery` / `mains`), **All Categories** dropdown (*Battery Powered*, *Bulbs & Color Lights*, *Dimmers & Levels*, *Fans*, *Locks*, *Mains Powered*, *Sensors & Battery*, *Switches & Outlets*, *Thermostats & TRVs*, *Window Shades & Blinds*), and **All Protocols** dropdown (*Matter*, *Virtual*, *Virtual / LAN*, *Z-Wave*, *Zigbee*, *Hub Mesh / Linked*). |
-| **Room** | Filter to any Hubitat **Room** (or `Unassigned` devices). |
+| **Room** | Filter to any Hubitat **Room** or **Unassigned (No Room)** devices. |
 | **Driver** | Filter by **All Drivers** (exact driver type) and/or **All Capabilities** (any capability supported by the device). |
 | **Attribute & Preference Columns** | `enum` and `bool` columns provide a clean dropdown (including **Supported** and **n/a only**). Numeric and text columns accept exact values or comparison expressions: `80`, `=80`, `!=0`, `>50`, `>=75`, `<3000`, `<=2700`, `*` (any device supporting the field), or `n/a` (unsupported or unset). |
 
@@ -83,9 +84,9 @@ Pinned to the bottom of the matrix (`tfoot`), the bulk update row lets you stage
 
 ---
 
-## Read-Only Devices Sub-Accordion
+## Sensor, Button & Notification Devices Sub-Accordion
 
-Directly below the editable matrix, the nested **Read-Only Devices** sub-accordion (`0 editable attributes & 0 driver preferences`) groups pure read-only sensors, button controllers, and virtual status devices separately so they do not clutter editable columns—while still letting you expand the list to view their rooms, drivers, and mains/battery power badges with full sorting.
+Directly below the editable matrix during Attribute and Preference views, the nested **Sensor, Button & Notification Devices** sub-accordion (`0 editable attributes & 0 driver preferences · Room & Command capable`) groups notification-only child devices, pure sensors, button controllers, and virtual status devices separately so they do not clutter attribute/preference columns—while providing full sorting, mains/battery power badges, and a 1-click **Open in Matrix** button that switches straight to **Rooms & Commands (All Devices)** for bulk Room assignment or Custom Commands.
 
 ---
 
@@ -117,7 +118,7 @@ Opens the bulk command runner modal for your checked devices:
 ### `Undo History` (15 Pre-Change Snapshots)
 Every approved **Review & Bulk Update** batch automatically records a pre-change snapshot before modifying a single device:
 - Retains up to **15** bounded snapshots under the **Undo History** accordion, showing timestamp, affected device count, and a summary of changed fields.
-- Clicking **Undo** on any snapshot restores each device's previous **Room assignment**, **Driver Preferences** (re-running driver `updated()`), and **Editable Attributes** (including color-mode-aware `CT` vs. `RGB` smart-bulb restoration) using the same mesh-safe per-device pacing.
+- Clicking **Restore** on any snapshot restores each device's previous **Room assignment**, **Driver Preferences** (re-running driver `updated()`), and **Editable Attributes** (including color-mode-aware `CT` vs. `RGB` smart-bulb restoration) using the same mesh-safe per-device pacing.
 
 ---
 

@@ -12,8 +12,8 @@ import java.util.regex.Pattern
 @Field static ConcurrentHashMap<String, String> STATIC_ASSET_CACHE = new ConcurrentHashMap<String, String>()
 @Field static ConcurrentHashMap<String, List<Map>> DRIVER_PREF_SCHEMA_CACHE = new ConcurrentHashMap<String, List<Map>>()
 @Field static ConcurrentHashMap<String, Map> DRIVER_STATIC_META_CACHE = new ConcurrentHashMap<String, Map>()
-@Field static final String APP_VERSION = "1.0.1"
-@Field static final String STATIC_BUNDLE_VERSION = "hbu38"
+@Field static final String APP_VERSION = "1.0.2"
+@Field static final String STATIC_BUNDLE_VERSION = "hbu40"
 @Field static final int MAX_UNDO_SNAPSHOTS = 15
 @Field static final int MAX_UNDO_HISTORY_STATE_BYTES = 49152
 @Field static final int MAX_DRIVER_SCHEMA_STATE_BYTES = 65536
@@ -112,7 +112,7 @@ definition(
     description: "Side-by-side UI2 device matrix to compare editable attributes & driver preferences, view battery vs. mains power icons, execute client-paced bulk updates, run bulk commands, and roll back via 1-click Undo.",
     category: "Utility",
     menu: "Apps",
-    version: "1.0.1",
+    version: "1.0.2",
     iconUrl: "",
     iconX2Url: "",
     installOnOpen: true,

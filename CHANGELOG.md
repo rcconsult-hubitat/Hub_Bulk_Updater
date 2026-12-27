@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.2] - 2026-12-27
+
+### Added
+- **`Rooms & Commands (All Devices)` Matrix View**: Added a fourth **Field View** mode that brings every device on your hub—including notification-only child devices, sensors, button controllers, and virtual status devices with zero editable attributes or driver preferences—into a clean `[Device | Room | Driver]` matrix for bulk Room assignment, click-to-copy Room values, and bulk Custom Commands.
+- **Explicit `Unassigned (No Room)` Room Filter**: Added `Unassigned (No Room)` directly to the **Room** column header filter dropdown so you can isolate every device missing a Hubitat Room assignment in one click.
+- **1-Click Cross-View Filter Hints**: Searching or filtering by Driver, Room, Capability, Category, or Protocol in Attribute/Preference views now detects matching devices outside the active view and offers a 1-click button to reveal them in **Rooms & Commands (All Devices)** instead of showing an empty dead end.
+
+### Changed
+- **Sensor, Button & Notification Devices Sub-Accordion**: Renamed **Read-Only Devices** to **Sensor, Button & Notification Devices** (`Room & Command capable`) with a 1-click **Open in Matrix** button, improved per-step error logging, and removed unused legacy helpers.
+
 ## [1.0.1] - 2026-12-17
 
 ### Changed

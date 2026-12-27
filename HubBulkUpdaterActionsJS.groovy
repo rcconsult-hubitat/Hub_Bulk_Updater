@@ -604,6 +604,7 @@ String getMatrixActionsControllerJs() {
                 }
               });
             }).catch(function(err) {
+              if (typeof console !== "undefined" && console.warn) console.warn("[Hub Bulk Updater] Bulk update step failed:", err && err.message ? err.message : err);
               if (rowEl) rowEl.classList.remove("is-active-row");
               failedCount++;
               if (statEl) {
@@ -800,9 +801,9 @@ String getMatrixActionsControllerJs() {
 
 ''' + "\n" + '''
   function ingestBootstrapPayload(data) {
-    var prevEditableCount = getEditableDevicesTotalCount();
+    var prevTotalCount = state.devices.length;
     var prevSelectedCount = getAllSelectedDeviceIds().length;
-    var wasAllEditableChecked = !state.hasInitializedSelection || (prevEditableCount > 0 && prevSelectedCount === prevEditableCount);
+    var wasAllChecked = !state.hasInitializedSelection || (prevTotalCount > 0 && prevSelectedCount === prevTotalCount);
 
     if (typeof data.defaultPacingMs === "number" && !isNaN(data.defaultPacingMs)) {
       state.defaultPacingMs = Math.max(0, Math.min(data.defaultPacingMs, 500));
@@ -862,14 +863,14 @@ String getMatrixActionsControllerJs() {
     state.undoHistory = Array.isArray(data.undoHistory) ? data.undoHistory : [];
 
     for (var sid in state.selectedIds) {
-      if (!state.deviceById[sid] || !isEditableDevice(state.deviceById[sid])) {
+      if (!state.deviceById[sid]) {
         delete state.selectedIds[sid];
       }
     }
-    if ((!state.hasInitializedSelection || wasAllEditableChecked) && state.devices.length > 0) {
+    if ((!state.hasInitializedSelection || wasAllChecked) && state.devices.length > 0) {
       state.hasInitializedSelection = true;
       for (var d = 0; d < state.devices.length; d++) {
-        if (isEditableDevice(state.devices[d])) state.selectedIds[state.devices[d].id] = true;
+        state.selectedIds[state.devices[d].id] = true;
       }
     }
     populateFilterDropdowns();
@@ -1023,30 +1024,51 @@ String getMatrixActionsControllerJs() {
       });
     }
 
+    function switchFieldViewMode(nextView) {
+      var v = nextView || "attrs";
+      state.filters.fieldView = v;
+      if ((v === "attrs" || v === "rooms") && state.sortCol.indexOf("pref:") === 0) { state.sortCol = "id:device"; state.sortDir = 1; }
+      if ((v === "prefs" || v === "rooms") && state.sortCol.indexOf("attr:") === 0) { state.sortCol = "id:device"; state.sortDir = 1; }
+      var selEl = el("fieldViewFilter");
+      if (selEl) {
+        selEl.value = v;
+        if (selEl._pvSync) selEl._pvSync();
+      }
+      renderMatrix();
+    }
+
+    if (rootCardEl) {
+      rootCardEl.addEventListener("click", function(ev) {
+        var swBtn = ev.target && ev.target.closest ? ev.target.closest("button[data-switch-field-view]") : null;
+        if (!swBtn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        switchFieldViewMode(swBtn.getAttribute("data-switch-field-view") || "rooms");
+      });
+    }
+
     var fvEl = el("fieldViewFilter");
     if (fvEl) {
       fvEl.addEventListener("change", function() {
-        state.filters.fieldView = this.value;
-        if (this.value === "attrs" && state.sortCol.indexOf("pref:") === 0) { state.sortCol = "id:device"; state.sortDir = 1; }
-        if (this.value === "prefs" && state.sortCol.indexOf("attr:") === 0) { state.sortCol = "id:device"; state.sortDir = 1; }
-        renderMatrix();
+        switchFieldViewMode(this.value);
       });
     }
 
     el("resetFiltersBtn").addEventListener("click", function(ev) {
       ev.preventDefault();
       ev.stopPropagation();
-      state.filters = { search: "", fieldView: "attrs", selectedOnly: false, category: "", room: "", capability: "", driver: "", protocol: "", colFilters: {} };
+      var keepView = (state.filters && state.filters.fieldView === "rooms") ? "rooms" : "attrs";
+      state.filters = { search: "", fieldView: keepView, selectedOnly: false, category: "", room: "", capability: "", driver: "", protocol: "", colFilters: {} };
       if (el("fieldViewFilter")) {
-        el("fieldViewFilter").value = "attrs";
+        el("fieldViewFilter").value = keepView;
         if (el("fieldViewFilter")._pvSync) el("fieldViewFilter")._pvSync();
       }
       renderMatrix();
     });
 
     var fv = (state.filters && state.filters.fieldView) || "attrs";
-    if (el("legendAttrDotWrap")) el("legendAttrDotWrap").style.display = (fv !== "prefs") ? "inline-flex" : "none";
-    if (el("legendPrefDotWrap")) el("legendPrefDotWrap").style.display = (fv !== "attrs") ? "inline-flex" : "none";
+    if (el("legendAttrDotWrap")) el("legendAttrDotWrap").style.display = (fv === "attrs" || fv === "both") ? "inline-flex" : "none";
+    if (el("legendPrefDotWrap")) el("legendPrefDotWrap").style.display = (fv === "prefs" || fv === "both") ? "inline-flex" : "none";
 
     var rareBtn = el("toggleRareColsBtn");
     if (rareBtn) {

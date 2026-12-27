@@ -10,7 +10,7 @@
 
 | Guide | What You'll Learn |
 | :--- | :--- |
-| **[Device Matrix, Bulk Updates & Undo Guide](docs/main-page.md)** | KPI cards, **Field View** modes (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`), live column summary pills & `+N rare columns`, two-row header filters & mains/battery power badges, automatic Command & Preference Inspector, click-to-copy & sticky bottom bulk row (with mass Room assignment & `min–max` validation), **Read-Only Devices**, **Review & Bulk Update** diff preview, **Smart Diff Skip**, 6-second convergence check, **Reload** vs. **Poll Hardware**, **Run Command**, and 15-snapshot **Undo History**. |
+| **[Device Matrix, Bulk Updates & Undo Guide](docs/main-page.md)** | KPI cards, **Field View** modes (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`, `Rooms & Commands (All Devices)`), live column summary pills & `+N rare columns`, two-row header filters (including `Unassigned (No Room)`) & mains/battery power badges, automatic Command & Preference Inspector, click-to-copy & sticky bottom bulk row (with mass Room assignment & `min–max` validation), **Sensor, Button & Notification Devices**, **Review & Bulk Update** diff preview, **Smart Diff Skip**, 6-second convergence check, **Reload** vs. **Poll Hardware**, **Run Command**, and 15-snapshot **Undo History**. |
 | **[Configuration, Mesh Safety & Security](docs/configuration.md)** | All 3 collapsible **Configure** accordions with live summary badges: **Bulk Execution and Mesh Safety** (`0–500 ms` command pacing & optional auto-`configure()` after preference updates), **Security & OAuth Token** (`access_token` + `editor_key` rotation), and **Logging** (Info summaries & 30-minute auto-off Debug logging). |
 
 ---
@@ -33,16 +33,16 @@
 ## Using the Device Matrix
 
 ### 1. Switching Views & Scoping Columns
-- **Field View Mode**: Use the dropdown in the **Device Matrix** header to switch between **Attributes Only** (default, blue columns), **Both Attributes & Preferences**, and **Driver Preferences Only** (teal columns).
+- **Field View Mode**: Use the dropdown in the **Device Matrix** header to switch between **Attributes Only** (default, blue columns), **Both Attributes & Preferences**, **Driver Preferences Only** (teal columns), and **Rooms & Commands (All Devices)** (every device on your hub in a compact Room & Driver matrix, with automatic 1-click cross-view hints whenever active filters match devices outside the current view).
 - **Checked-Device Column Scoping & Rare Columns**: Columns automatically scope to your checked devices (or visible rows when none are checked). When viewing more than 5 devices, attributes or preferences supported by only a single outlier device collapse into a `+N rare columns` toggle pill below the table so the matrix stays compact.
-- **Read-Only Devices Sub-Accordion**: Sensors, button controllers, and virtual devices that expose `0` editable attributes and `0` driver preferences are grouped cleanly inside the nested **Read-Only Devices** sub-accordion below the editable matrix (with full sorting and power icons).
+- **Sensor, Button & Notification Devices Sub-Accordion**: Devices that expose `0` editable attributes and `0` driver preferences (such as notification-only child devices, sensors, button controllers, and virtual status devices) are grouped cleanly inside the nested **Sensor, Button & Notification Devices** sub-accordion during Attribute/Preference views—with full sorting, power icons, and a 1-click **Open in Matrix** button to bulk-assign their Rooms or run Custom Commands.
 
 ### 2. Filtering, Sorting & Selecting Devices
 - **Click Any Column Header to Sort**: Sort alphabetically or numerically ascending/descending on **Device**, **Room**, **Driver**, or any **Editable Attribute** / **Driver Preference** column.
 - **Inline Two-Row Header Filters**:
   - **Select Column**: Toggle **Selected Only** (`filter` icon) to focus exclusively on checked rows; **Shift+Click** row checkboxes to select or clear a range.
   - **Device Column**: Live text search (matches device name, room, driver, protocol, and `battery`/`mains`), **Category** dropdown (*Battery Powered*, *Bulbs & Color Lights*, *Dimmers & Levels*, *Fans*, *Locks*, *Mains Powered*, *Sensors & Battery*, *Switches & Outlets*, *Thermostats & TRVs*, *Window Shades & Blinds*), and **Protocol** dropdown (*Matter*, *Virtual*, *Virtual / LAN*, *Z-Wave*, *Zigbee*, *Hub Mesh / Linked*).
-  - **Room & Driver Columns**: Filter by **Room**, **Driver**, or **Capability**.
+  - **Room & Driver Columns**: Filter by **Room** (including **Unassigned (No Room)**), **Driver**, or **Capability**.
   - **Attribute & Preference Columns**: Filter `enum`/`bool` columns via dropdown (including *Supported* and *n/a only*) or filter numeric/text columns using `80`, `=80`, `!=0`, `>50`, `>=75`, `<3000`, `<=2700`, `*` (supported), or `n/a`.
 
 ### 3. 1-Click Copy, Review & Bulk Update

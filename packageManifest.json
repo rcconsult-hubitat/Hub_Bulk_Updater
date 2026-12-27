@@ -1,13 +1,13 @@
 {
   "packageName": "Hub Bulk Updater",
   "author": "Rasmus Christiansen",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minimumHEVersion": "2.4.0",
-  "dateReleased": "2026-12-17",
+  "dateReleased": "2026-12-27",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Bulk_Updater#readme",
   "communityLink": "https://community.hubitat.com/t/release-hub-bulk-updater-modern-ui2-matrix-to-compare-bulk-edit-preferences-states-rooms/168331",
-  "releaseNotes": "v1.0.1: Collapsible Configuration accordions with live status summary pills, unified Hubitat UI2 primary-blue back navigation, PrimeVue modal switch and metadata pill alignment, and multi-page GitHub user guides with screenshots.",
+  "releaseNotes": "v1.0.2: Added Rooms & Commands (All Devices) matrix view so sensor, button, and notification-only devices can be bulk-assigned to Rooms or run Custom Commands, added Unassigned (No Room) to the Room column filter, and added 1-click cross-view match hints when searching or filtering.",
   "bundles": [
     {
       "id": "8a1c3f50-4d2e-4f18-9b7a-110022334400",
