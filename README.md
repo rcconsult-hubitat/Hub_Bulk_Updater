@@ -15,7 +15,7 @@
 
 ---
 
-## What User Needs It Solves
+## Key Features
 
 1. **Stop Opening Devices One by One to Change Driver Preferences**
    Changing room assignments, ramp rates, power-restore modes, LED indicator colors, reporting thresholds, motion timeouts, auto-off timers, or driver logging across 20 switches, dimmers, or sensors normally requires opening and saving 20 separate device pages. Hub Bulk Updater puts every room, editable state, and driver preference into a single side-by-side matrix—triggering each driver's real `updated()` hardware lifecycle (including 2-stage dynamic gated preferences) in one pass.
