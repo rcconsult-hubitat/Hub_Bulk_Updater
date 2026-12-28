@@ -57,7 +57,7 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
   <summary>
     <div class="hubitat-summary-left flex align-items-center">
       <span>Device Matrix</span>
-      <span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question text-base"></i><span class="rc-help-popup">All built-in and custom driver preferences (with dropdown options), custom attribute setters, Hubitat Rooms, and battery vs. mains power indicators are discovered automatically from your hub. Switch to <strong>Rooms &amp; Commands (All Devices)</strong> anytime to include sensor, button, and notification-only devices for bulk Room assignment or custom commands. Filter directly inside any column header (Selected Only under Select, Search / Category / Protocol under Device, Room including <strong>Unassigned (No Room)</strong> under Room, Driver / Capability under Driver, or per-column attribute/preference values), click any column title to sort, click a <strong>Device</strong>, <strong>Driver</strong>, <strong>Room</strong>, or value cell to copy values into the bottom row, and click <strong>Review &amp; Bulk Update</strong> to preview and run per-device updates live.</span></span>
+      <span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question text-base"></i><span class="rc-help-popup">All built-in and custom driver preferences (with dropdown options), custom attribute setters, Hubitat Rooms, and battery vs. mains power indicators are discovered automatically from your hub. Switch to <strong>Rooms &amp; Commands (All Devices)</strong> anytime to include sensor, button, and notification-only devices for bulk Room assignment or custom commands. Filter directly inside any column header (Selected Only under Select, Search / Category / Protocol under Device, Room including <strong>No Room</strong> under Room, Driver / Capability under Driver, or per-column attribute/preference values), click any column title to sort, click a <strong>Device</strong>, <strong>Driver</strong>, <strong>Room</strong>, or value cell to copy values into the bottom row, and click <strong>Review &amp; Bulk Update</strong> to preview and run per-device updates live.</span></span>
     </div>
     <div class="hubitat-summary-right">
       <div id="hbuSummaryControls" class="hbu-summary-controls flex flex-wrap align-items-center gap-2">
@@ -201,15 +201,20 @@ ${scriptBlockHtml}
 String getMatrixExtraCssBlock() {
     return '''
 .hbu-summary-controls { font-size: 1rem; font-weight: 400; cursor: default; }
-.hbu-hdr-flt-group { display: flex; align-items: center; gap: 0.375rem; width: 100%; min-width: 0; }
-.hbu-hdr-flt-group > .hbu-hdr-flt-dd { flex: 1 1 0; min-width: 110px; }
-.hbu-sticky-dev .hbu-hdr-flt-group > .hbu-hdr-flt-dd { min-width: 96px; max-width: 132px; }
-.hbu-sticky-dev .rc-pv-dropdown-bulk { min-width: 96px !important; }
-.hbu-hdr-search-wrap { position: relative; display: inline-flex; align-items: center; flex: 1.25 1 116px; min-width: 112px; }
+.hbu-hdr-flt-group { display: flex; align-items: center; flex-wrap: nowrap; gap: 0.375rem; width: 100%; min-width: 0; }
+.hbu-hdr-flt-group > .hbu-hdr-flt-dd { flex: 1 1 0; min-width: 140px; }
+.hbu-hdr-flt-group > .hbu-hdr-flt-dd.hbu-hdr-flt-dd-driver,
+.hbu-hdr-flt-group > .hbu-hdr-flt-dd.hbu-hdr-flt-dd-capability,
+.hbu-hdr-flt-group > .hbu-hdr-flt-dd:has([data-hdr-filter="driver"]),
+.hbu-hdr-flt-group > .hbu-hdr-flt-dd:has([data-hdr-filter="capability"]) { min-width: 155px; }
+.hbu-sticky-dev .hbu-hdr-flt-group > .hbu-hdr-flt-dd { min-width: 140px; }
+.hbu-sticky-dev .rc-pv-dropdown-bulk { min-width: 140px !important; }
+.hbu-hdr-search-wrap { position: relative; display: inline-flex; align-items: center; flex: 1 1 140px; min-width: 136px; }
 .hbu-hdr-search-ico { position: absolute; left: 0.875rem; font-size: 0.875rem; color: var(--text-color-secondary, var(--text-secondary)); pointer-events: none; z-index: 2; }
-input.hbu-bulk-in.hbu-hdr-search-in { padding: 0 2rem 0 2.25rem !important; height: 2.4rem !important; min-height: 2.4rem !important; border-radius: 1.5rem !important; font-family: var(--font-family, Roboto, Helvetica, Arial, sans-serif) !important; font-size: 1rem !important; }
+input.hbu-bulk-in.hbu-hdr-search-in { padding: 0 0.75rem 0 2.25rem !important; height: 2.4rem !important; min-height: 2.4rem !important; border-radius: 1.5rem !important; font-family: var(--font-family, Roboto, Helvetica, Arial, sans-serif) !important; font-size: 1rem !important; }
+.hbu-hdr-search-wrap:has(#hdrClearSearchBtn:not([hidden]):not([style*="display:none"]):not([style*="display: none"])) input.hbu-bulk-in.hbu-hdr-search-in { padding-right: 2rem !important; }
 input.hbu-bulk-in.hbu-hdr-col-in { height: 2.4rem !important; min-height: 2.4rem !important; border-radius: 1.5rem !important; font-family: var(--font-family, Roboto, Helvetica, Arial, sans-serif) !important; font-size: 1rem !important; padding: 0 0.75rem !important; min-width: 5.5rem !important; }
-.hbu-col-flt-row .rc-pv-dropdown-bulk { height: 2.4rem !important; min-height: 2.4rem !important; border-radius: 1.5rem !important; min-width: 5.5rem !important; }
+.hbu-col-flt-row .rc-pv-dropdown-bulk { height: 2.4rem !important; min-height: 2.4rem !important; border-radius: 1.5rem !important; min-width: 8rem !important; }
 .hbu-col-flt-row .rc-pv-dropdown-bulk .p-dropdown-label { font-family: var(--font-family, Roboto, Helvetica, Arial, sans-serif) !important; font-size: 1rem !important; padding: 0 0.25rem 0 0.75rem !important; }
 .hbu-hdr-clear-btn {
   position: absolute; right: 0.5rem; border: none !important; background: transparent !important;
@@ -339,7 +344,8 @@ th.rc-sortable-th.is-sorted .rc-sort-icon { opacity: 1; }
 
 /* Sticky Left Columns */
 .hbu-sticky-chk { position: sticky !important; left: 0; width: 44px !important; min-width: 44px !important; max-width: 44px !important; padding-left: 0 !important; padding-right: 0 !important; box-sizing: border-box !important; text-align: center !important; z-index: 6; background: var(--surface-card, var(--bg-primary)); }
-.hbu-sticky-dev { position: sticky !important; left: var(--hbu-chk-w, 44px); min-width: 336px; max-width: 420px; z-index: 6; background: var(--surface-card, var(--bg-primary)); border-right: 1px solid var(--surface-border, var(--border-color)) !important; }
+.hbu-sticky-dev { position: sticky !important; left: var(--hbu-chk-w, 44px); min-width: 470px; max-width: 530px; z-index: 6; background: var(--surface-card, var(--bg-primary)); border-right: 1px solid var(--surface-border, var(--border-color)) !important; }
+#hbuSummaryControls .p-dropdown.rc-pv-dropdown-compact { min-width: 19rem !important; }
 thead tr.hbu-col-hdr-row .hbu-sticky-chk, thead tr.hbu-col-hdr-row .hbu-sticky-dev { z-index: 17 !important; }
 thead tr.hbu-col-flt-row .hbu-sticky-chk, thead tr.hbu-col-flt-row .hbu-sticky-dev { z-index: 16 !important; }
 
@@ -382,10 +388,12 @@ thead tr.hbu-col-flt-row .hbu-sticky-chk, thead tr.hbu-col-flt-row .hbu-sticky-d
 }
 [data-theme="dark"] .hbu-bulk-in.is-invalid, [data-hubitat-theme="dark"] .hbu-bulk-in.is-invalid { color: #f87171 !important; border-color: #f87171 !important; }
 .rc-pv-dropdown-bulk {
-  contain: inline-size; height: 2.4rem !important; min-height: 2.4rem !important; width: 100% !important; min-width: 5.5rem !important;
+  height: 2.4rem !important; min-height: 2.4rem !important; width: 100% !important; min-width: 8rem !important;
   background: var(--surface-card, var(--bg-primary)) !important; border: 1px solid var(--surface-border, var(--border-color)) !important;
   border-radius: 1.5rem !important; align-items: center !important; box-shadow: none !important;
 }
+#matrixTfoot .rc-pv-dropdown-cell { min-width: 7.75rem !important; }
+#matrixTfoot td.hbu-foot-room .rc-pv-dropdown-cell, .hbu-foot-room .rc-pv-dropdown-cell { min-width: 9.5rem !important; }
 .rc-pv-dropdown-bulk .p-dropdown-label {
   width: auto !important; flex: 1 1 auto !important; height: auto !important; align-self: center !important;
   padding: 0 0.25rem 0 0.75rem !important; font-family: var(--font-family, Roboto, Helvetica, Arial, sans-serif) !important; font-size: 1rem !important; font-weight: 400 !important;

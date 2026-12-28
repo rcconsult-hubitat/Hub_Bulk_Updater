@@ -572,13 +572,10 @@ String getMatrixActionsControllerJs() {
               statEl.innerHTML = '<i class="fa-regular fa-spinner fa-spin"></i><span>Updating...</span>';
             }
 
-            var isLastStep = (idx + 1 >= runRows.length);
-            var summaryStr = "Updated " + (succeededCount + 1) + " device(s) (" + changedKeysList.join(", ") + ")";
             apiPost("/api/bulk/apply", {
               dryRun: false,
               undoBatchId: batchId,
-              silentBatchStep: !isLastStep,
-              summary: summaryStr,
+              silentBatchStep: true,
               changes: [item.changeSpec]
             }).then(function(res) {
               if (rowEl) rowEl.classList.remove("is-active-row");
@@ -618,7 +615,20 @@ String getMatrixActionsControllerJs() {
                 var stepDelay = Math.max(0, Math.min(Number(state.defaultPacingMs !== undefined ? state.defaultPacingMs : 75), 500));
                 setTimeout(function() { runNextDevice(idx + 1); }, stepDelay);
               } else {
-                renderAccordionsLists();
+                var finalSummaryStr = (failedCount > 0)
+                  ? ("Updated " + succeededCount + " of " + runRows.length + " device(s) (" + changedKeysList.join(", ") + "; " + failedCount + " failed)")
+                  : ("Updated " + succeededCount + " device(s) (" + changedKeysList.join(", ") + ")");
+                apiPost("/api/bulk/apply", {
+                  finalizeBatch: true,
+                  undoBatchId: batchId,
+                  summary: finalSummaryStr
+                }).then(function(finRes) {
+                  if (finRes && Array.isArray(finRes.undoHistory)) state.undoHistory = finRes.undoHistory;
+                }).catch(function(finErr) {
+                  if (typeof console !== "undefined" && console.warn) console.warn("[Hub Bulk Updater] Batch summary finalize failed:", finErr && finErr.message ? finErr.message : finErr);
+                }).then(function() {
+                  renderAccordionsLists();
+                });
                 if (pTxt) pTxt.innerHTML = "Verifying updated states across <strong>" + succeededCount + "</strong> device(s)...";
                 setTimeout(function() {
                   reloadBootstrapData(true, runExpected).then(function() {

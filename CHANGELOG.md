@@ -2,6 +2,15 @@
 
 All notable user-facing changes to **Hub Bulk Updater** (`rcHubBulkUpdater`) are documented in this file.
 
+## [1.0.3] - 2026-12-28
+
+### Changed
+- Streamlined **Device Matrix** column headers and filter pills (**No Room** and **Has Value**) with adaptive minimum column widths so sticky titles, sort chevrons, summary badges, and dropdown labels fit cleanly on a single line across desktop and `1280px` laptop viewports.
+- Updated the 3-column summary KPI grid (`lg:col-4`) and PrimeVue dropdown triggers to prevent pill squeezing or ellipsis clipping on narrower screens.
+
+### Fixed
+- Added a per-driver custom-setter schema cap during driver introspection and ensured multi-device batch completion log counts reflect final-step response status accurately.
+
 ## [1.0.2] - 2026-12-27
 
 ### Added

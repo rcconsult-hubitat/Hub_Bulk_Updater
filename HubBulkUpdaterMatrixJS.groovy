@@ -1112,7 +1112,7 @@ String getMatrixCoreControllerJs() {
       var l = (it && typeof it === "object") ? String(it.label) : String(it);
       opts += '<option value="' + esc(v) + '"' + (v === currentVal ? " selected" : "") + ">" + esc(l) + "</option>";
     }
-    return '<div class="hbu-hdr-flt-dd"><select class="rc-pv-select rc-pv-select-bulk' + filledCls + '" data-hdr-filter="' + esc(filterKey) + '" aria-label="' + esc(ariaLbl) + '">' + opts + "</select></div>";
+    return '<div class="hbu-hdr-flt-dd hbu-hdr-flt-dd-' + esc(filterKey) + '"><select class="rc-pv-select rc-pv-select-bulk' + filledCls + '" data-hdr-filter="' + esc(filterKey) + '" aria-label="' + esc(ariaLbl) + '">' + opts + "</select></div>";
   }
 
   function renderColHeaderFilterControlHtml(kind, colMeta) {
@@ -1144,12 +1144,12 @@ String getMatrixCoreControllerJs() {
           opts += '<option value="' + esc(ev) + '"' + (curVal === ev ? " selected" : "") + ">" + esc(pl) + "</option>";
         }
       }
-      opts += '<option value="__sup__"' + (curVal === "__sup__" ? " selected" : "") + ">Supported</option>";
+      opts += '<option value="__sup__"' + (curVal === "__sup__" ? " selected" : "") + ">Has Value</option>";
       opts += '<option value="__na__"' + (curVal === "__na__" ? " selected" : "") + ">n/a only</option>";
       return '<select class="rc-pv-select rc-pv-select-bulk' + filledCls + '" data-col-flt-sel="' + esc(tok) + '" aria-label="Filter ' + esc(colMeta.key) + '">' + opts + "</select>";
     }
 
-    return '<input type="text" class="hbu-bulk-in hbu-hdr-col-in' + filledCls + '" data-col-flt-in="' + esc(tok) + '" placeholder="All" value="' + esc(curVal) + '" title="Filter ' + esc(colMeta.key) + ': value, >50, >=80, <3000, !=0, * (supported), or n/a" aria-label="Filter ' + esc(colMeta.key) + '">';
+    return '<input type="text" class="hbu-bulk-in hbu-hdr-col-in' + filledCls + '" data-col-flt-in="' + esc(tok) + '" placeholder="All" value="' + esc(curVal) + '" title="Filter ' + esc(colMeta.key) + ': value, >50, >=80, <3000, !=0, * (has value), or n/a" aria-label="Filter ' + esc(colMeta.key) + '">';
   }
 ''' + "\n" + '''
   function renderReadOnlyDevicesList() {
@@ -1349,7 +1349,7 @@ String getMatrixCoreControllerJs() {
 
   function getRoomFilterOptions() {
     var names = getSortedRoomNamesList();
-    var opts = [{ value: "Unassigned", label: "Unassigned (No Room)" }];
+    var opts = [{ value: "Unassigned", label: "No Room" }];
     for (var i = 0; i < names.length; i++) {
       opts.push({ value: names[i], label: names[i] });
     }

@@ -281,6 +281,7 @@ synchronized Map syncDiscoveredDriverSchemas(Map body) {
         Map<String, String> cleanSetters = new LinkedHashMap<String, String>()
         if (spec.customSetters instanceof Map) {
             for (Map.Entry se : ((Map) spec.customSetters).entrySet()) {
+                if (cleanSetters.size() >= 100) break
                 String ak = (se.key ?: "").toString().trim()
                 String ck = (se.value ?: "").toString().trim()
                 if (ak && ck && SAFE_PREF_KEY_PATTERN.matcher(ak).matches() && SAFE_PREF_KEY_PATTERN.matcher(ck).matches()) {

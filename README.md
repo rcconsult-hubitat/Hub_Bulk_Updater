@@ -10,7 +10,7 @@
 
 | Guide | What It Covers |
 | :--- | :--- |
-| **[Device Matrix, Bulk Updates & Undo Guide](docs/main-page.md)** | KPI cards, **Field View** modes (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`, `Rooms & Commands (All Devices)`), live column summary pills & `+N rare columns`, two-row header filters (including `Unassigned (No Room)`) & mains/battery power badges, automatic Command & Preference Inspector, click-to-copy & sticky bottom bulk row (with mass Room assignment & `min–max` validation), **Sensor, Button & Notification Devices**, **Review & Bulk Update** diff preview, **Smart Diff Skip**, 6-second convergence check, **Reload** vs. **Poll Hardware**, **Run Command**, and 15-snapshot **Undo History**. |
+| **[Device Matrix, Bulk Updates & Undo Guide](docs/main-page.md)** | KPI cards, **Field View** modes (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`, `Rooms & Commands (All Devices)`), live column summary pills & `+N rare columns`, two-row header filters (including `No Room` and `Has Value`) & mains/battery power badges, automatic Command & Preference Inspector, click-to-copy & sticky bottom bulk row (with mass Room assignment & `min–max` validation), **Sensor, Button & Notification Devices**, **Review & Bulk Update** diff preview, **Smart Diff Skip**, post-update convergence check, **Reload** vs. **Poll Hardware**, **Run Command**, and 15-snapshot **Undo History**. |
 | **[Configuration, Mesh Safety & Security](docs/configuration.md)** | All 3 collapsible **Configure** accordions with live summary badges: **Bulk Execution and Mesh Safety** (`0–500 ms` command pacing & optional auto-`configure()` after preference updates), **Security & OAuth Token** (`access_token` + `editor_key` rotation), and **Logging** (Info summaries & 30-minute auto-off Debug logging). |
 
 ---
@@ -42,8 +42,8 @@
 - **Inline Two-Row Header Filters**:
   - **Select Column**: Toggle **Selected Only** (`filter` icon) to focus exclusively on checked rows; **Shift+Click** row checkboxes to select or clear a range.
   - **Device Column**: Live text search (matches device name, room, driver, protocol, and `battery`/`mains`), **Category** dropdown (*Battery Powered*, *Bulbs & Color Lights*, *Dimmers & Levels*, *Fans*, *Locks*, *Mains Powered*, *Sensors & Battery*, *Switches & Outlets*, *Thermostats & TRVs*, *Window Shades & Blinds*), and **Protocol** dropdown (*Matter*, *Virtual*, *Virtual / LAN*, *Z-Wave*, *Zigbee*, *Hub Mesh / Linked*).
-  - **Room & Driver Columns**: Filter by **Room** (including **Unassigned (No Room)**), **Driver**, or **Capability**.
-  - **Attribute & Preference Columns**: Filter `enum`/`bool` columns via dropdown (including *Supported* and *n/a only*) or filter numeric/text columns using `80`, `=80`, `!=0`, `>50`, `>=75`, `<3000`, `<=2700`, `*` (supported), or `n/a`.
+  - **Room & Driver Columns**: Filter by **Room** (including **No Room**), **Driver**, or **Capability**.
+  - **Attribute & Preference Columns**: Filter `enum`/`bool` columns via dropdown (including *Has Value* and *n/a only*) or filter numeric/text columns using `80`, `=80`, `!=0`, `>50`, `>=75`, `<3000`, `<=2700`, `*` (has value), or `n/a`.
 
 ### 3. 1-Click Copy, Review & Bulk Update
 - **Click-to-Copy & Mass Room Assignment**: Click any **Device** or **Driver** cell to copy all of that device's current values into the sticky bottom row, click any **Room**, attribute, or preference cell to copy just that value, or assign checked devices to any Hubitat **Room** (or `Unassigned`) from the bottom-row Room dropdown.
@@ -76,7 +76,7 @@
 
 | Resource | Footprint & Bounds |
 | :--- | :--- |
-| **Code & HPM Bundle Size** | `1` App + `6` `#include` Libraries — **`372 KB`** Groovy source (`6,931` lines; **`~82 KB`** compressed HPM library `.zip`) |
+| **Code & HPM Bundle Size** | `1` App + `6` `#include` Libraries — **`375 KB`** Groovy source (`6,982` lines; **`~83 KB`** compressed HPM library `.zip`) |
 | **File Manager Disk Storage** | **`0 KB`** (writes zero files to Hubitat File Manager) |
 | **App `state` & Steady-State RAM** | **`~5–112 KB`** bounded app `state` (OAuth/editor keys plus up to `15` Undo snapshots capped at `48 KB` in `state.undoHistory` and up to `128` discovered driver schemas capped at `64 KB` in `state.discoveredDriverSchemas`; UI bundle cache capped at `16` entries). *Platform compile note:* HPM install/update expands committed JVM memory (`freeOSMemory`) by `~12–20 MB` during `groovyc` compilation |
 | **Background CPU & Timers** | **`0%` background CPU** — registers **`0` device event subscriptions and `0` scheduled background jobs** when the app page is closed |

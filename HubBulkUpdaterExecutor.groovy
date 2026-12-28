@@ -479,7 +479,39 @@ private synchronized String pushUndoSnapshotRecord(String summary, Map<String, M
     return snapId
 }
 
+private synchronized void updateUndoBatchSummary(String batchId, String summary) {
+    String rawBatchId = (batchId ?: "").toString().trim()
+    String cleanBatchId = (rawBatchId && SAFE_ID_TOKEN_PATTERN.matcher(rawBatchId).matches()) ? rawBatchId : ""
+    String safeSummary = cleanSchemaText(summary ?: "", 200)
+    if (!cleanBatchId || !safeSummary || !(state.undoHistory instanceof List)) return
+    List hist = (List) state.undoHistory
+    for (int i = 0; i < hist.size(); i++) {
+        def item = hist[i]
+        if (item instanceof Map && ((Map) item).batchId?.toString() == cleanBatchId) {
+            ((Map) item).summary = safeSummary
+            trimUndoHistoryToBudget(hist)
+            state.undoHistory = hist
+            return
+        }
+    }
+}
+
 Map executeBulkChangesPayload(Map body) {
+    if (body?.finalizeBatch == true) {
+        String finalSummary = cleanSchemaText((body?.summary ?: "").toString().trim(), 200)
+        String undoBatchId = (body?.undoBatchId ?: "").toString().trim()
+        if (undoBatchId && finalSummary) {
+            updateUndoBatchSummary(undoBatchId, finalSummary)
+        }
+        if (finalSummary && body?.silentBatchStep != true) {
+            infoLog(finalSummary)
+        }
+        return [
+            ok         : true,
+            finalized  : true,
+            undoHistory: getUndoHistorySummaryList()
+        ]
+    }
     Boolean dryRun = (body?.dryRun == true)
     List rawChanges = (body?.changes instanceof List) ? (List) body.changes : []
     if (rawChanges.isEmpty()) {
