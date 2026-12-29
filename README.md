@@ -1,6 +1,6 @@
 # Hub Bulk Updater for Hubitat Elevation
 
-**Hub Bulk Updater** (`rcHubBulkUpdater`) lets you compare, audit, and bulk-update device states, room assignments, custom commands, and driver preferences across groups of **Hubitat Elevation** devices side by side—directly on your hub without opening dozens of device pages one by one.
+**Hub Bulk Updater** (`rcHubBulkUpdater`) lets you compare, audit, and bulk-update device states, room assignments, Default Current States, custom commands, and driver preferences across groups of **Hubitat Elevation** devices side by side—directly on your hub without opening dozens of device pages one by one.
 
 ![Hub Bulk Updater Device Matrix](docs/images/main-page-matrix.png)
 
@@ -10,7 +10,7 @@
 
 | Guide | What It Covers |
 | :--- | :--- |
-| **[Device Matrix, Bulk Updates & Undo Guide](docs/main-page.md)** | KPI cards, **Field View** modes (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`, `Rooms & Commands (All Devices)`), live column summary pills & `+N rare columns`, two-row header filters (including `No Room` and `Has Value`) & mains/battery power badges, automatic Command & Preference Inspector, click-to-copy & sticky bottom bulk row (with mass Room assignment & `min–max` validation), **Sensor, Button & Notification Devices**, **Review & Bulk Update** diff preview, **Smart Diff Skip**, post-update convergence check, **Reload** vs. **Poll Hardware**, **Run Command**, and 15-snapshot **Undo History**. |
+| **[Device Matrix, Bulk Updates & Undo Guide](docs/main-page.md)** | KPI cards, **Field View** modes (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`, `Rooms, Default State & Commands`), live column summary pills & `+N rare columns`, two-row header filters (including `No Room`, `No Default State`, and `Has Value`) & mains/battery power badges, automatic variant-aware Command & Preference Inspector (with hardware-safe `configParam##` semantic grouping), click-to-copy & sticky bottom bulk row (with mass Room & Default Current State assignment + `min–max` validation), **Sensor, Button & Notification Devices**, **Review & Bulk Update** diff preview, **Smart Diff Skip**, post-update convergence check, **Reload** vs. **Poll Hardware**, **Run Command**, and 15-snapshot **Undo History**. |
 | **[Configuration, Mesh Safety & Security](docs/configuration.md)** | All 3 collapsible **Configure** accordions with live summary badges: **Bulk Execution and Mesh Safety** (`0–500 ms` command pacing & optional auto-`configure()` after preference updates), **Security & OAuth Token** (`access_token` + `editor_key` rotation), and **Logging** (Info summaries & 30-minute auto-off Debug logging). |
 
 ---
@@ -21,8 +21,8 @@
    Changing room assignments, ramp rates, power-restore modes, LED indicator colors, reporting thresholds, motion timeouts, auto-off timers, or driver logging across 20 switches, dimmers, or sensors normally requires opening and saving 20 separate device pages. Hub Bulk Updater puts every room, editable state, and driver preference into a single side-by-side matrix—triggering each driver's real `updated()` hardware lifecycle (including 2-stage dynamic gated preferences) in one pass.
 2. **Spot Mismatched Settings Across Identical Devices Instantly**
    Every attribute and preference column header displays a live summary across your selected or visible devices (`= 80 %`, `Mixed: 2500 - 5000 K`, `Mixed (3 values)`), while inline comparison filters (`>50`, `<=3000`, `!=off`, `*`, `n/a`) immediately surface the one bulb, dimmer, or sensor configured differently from the rest.
-3. **Zero Manual Preference Setup (Built-In & Custom Drivers)**
-   Automatically authorizes all hub devices in the background and introspects both built-in and custom Groovy drivers on your hub—discovering preference titles, `enum` dropdown labels, numeric `min..max` ranges, and custom attribute setter commands automatically.
+3. **Zero Manual Preference Setup (Built-In, Custom & Dynamic Multi-Model Drivers)**
+   Automatically authorizes all hub devices in the background and introspects both built-in and custom Groovy drivers across hardware/firmware variants (plus per-device inspection on dynamic drivers)—discovering preference titles, `enum` dropdown labels, numeric `min..max` ranges, and custom attribute setter commands automatically, while grouping generic `configParam##` settings safely by semantic title and compatible value domain so unrelated model parameters never collide.
 4. **Battery vs. Mains Awareness & Mesh-Safe Radio Pacing**
    An inline power icon before every device name distinguishes mains-powered repeaters and actuators (`Mains powered`) from battery-powered devices (`Battery powered (XX%)`, highlighted when `<= 20%`). Updates automatically skip devices that already match your target value (**Smart Diff Skip**) and step one device at a time at your configured pacing interval to keep Zigbee, Z-Wave, and Matter meshes responsive.
 5. **Safe Per-Device Diff Preview & 1-Click Undo Rollback**
@@ -33,20 +33,20 @@
 ## Using the Device Matrix
 
 ### 1. Switching Views & Scoping Columns
-- **Field View Mode**: Use the dropdown in the **Device Matrix** header to switch between **Attributes Only** (default, blue columns), **Both Attributes & Preferences**, **Driver Preferences Only** (teal columns), and **Rooms & Commands (All Devices)** (every device on your hub in a compact Room & Driver matrix, with automatic 1-click cross-view hints whenever active filters match devices outside the current view).
+- **Field View Mode**: Use the dropdown in the **Device Matrix** header to switch between **Attributes Only** (default, blue columns), **Both Attributes & Preferences**, **Driver Preferences Only** (teal columns), and **Rooms, Default State & Commands** (every device on your hub in a compact Room, Default Current State & Driver matrix, with automatic 1-click cross-view hints whenever active filters match devices outside the current view).
 - **Checked-Device Column Scoping & Rare Columns**: Columns automatically scope to your checked devices (or visible rows when none are checked). When viewing more than 5 devices, attributes or preferences supported by only a single outlier device collapse into a `+N rare columns` toggle pill below the table so the matrix stays compact.
-- **Sensor, Button & Notification Devices Sub-Accordion**: Devices that expose `0` editable attributes and `0` driver preferences (such as notification-only child devices, sensors, button controllers, and virtual status devices) are grouped cleanly inside the nested **Sensor, Button & Notification Devices** sub-accordion during Attribute/Preference views—with full sorting, power icons, and a 1-click **Open in Matrix** button to bulk-assign their Rooms or run Custom Commands.
+- **Sensor, Button & Notification Devices Sub-Accordion**: Devices that expose `0` editable attributes and `0` driver preferences (such as notification-only child devices, sensors, button controllers, and virtual status devices) are grouped cleanly inside the nested **Sensor, Button & Notification Devices** sub-accordion during Attribute/Preference views—with full sorting, Default State pills, power icons, and a 1-click **Open in Matrix** button to bulk-assign their Rooms, Default Current States, or run Custom Commands.
 
 ### 2. Filtering, Sorting & Selecting Devices
-- **Click Any Column Header to Sort**: Sort alphabetically or numerically ascending/descending on **Device**, **Room**, **Driver**, or any **Editable Attribute** / **Driver Preference** column.
+- **Click Any Column Header to Sort**: Sort alphabetically or numerically ascending/descending on **Device**, **Room**, **Default State**, **Driver**, or any **Editable Attribute** / **Driver Preference** column.
 - **Inline Two-Row Header Filters**:
   - **Select Column**: Toggle **Selected Only** (`filter` icon) to focus exclusively on checked rows; **Shift+Click** row checkboxes to select or clear a range.
-  - **Device Column**: Live text search (matches device name, room, driver, protocol, and `battery`/`mains`), **Category** dropdown (*Battery Powered*, *Bulbs & Color Lights*, *Dimmers & Levels*, *Fans*, *Locks*, *Mains Powered*, *Sensors & Battery*, *Switches & Outlets*, *Thermostats & TRVs*, *Window Shades & Blinds*), and **Protocol** dropdown (*Matter*, *Virtual*, *Virtual / LAN*, *Z-Wave*, *Zigbee*, *Hub Mesh / Linked*).
-  - **Room & Driver Columns**: Filter by **Room** (including **No Room**), **Driver**, or **Capability**.
+  - **Device Column**: Live text search (matches device name, room, Default State, driver, protocol, and `battery`/`mains`), **Category** dropdown (*Battery Powered*, *Bulbs & Color Lights*, *Dimmers & Levels*, *Fans*, *Locks*, *Mains Powered*, *Sensors & Battery*, *Switches & Outlets*, *Thermostats & TRVs*, *Window Shades & Blinds*), and **Protocol** dropdown (*Matter*, *Virtual*, *Virtual / LAN*, *Z-Wave*, *Zigbee*, *Hub Mesh / Linked*).
+  - **Room, Default State & Driver Columns**: Filter by **Room** (including **No Room**), **Default State** (including **No Default State** and **Has Value**), **Driver**, or **Capability**.
   - **Attribute & Preference Columns**: Filter `enum`/`bool` columns via dropdown (including *Has Value* and *n/a only*) or filter numeric/text columns using `80`, `=80`, `!=0`, `>50`, `>=75`, `<3000`, `<=2700`, `*` (has value), or `n/a`.
 
 ### 3. 1-Click Copy, Review & Bulk Update
-- **Click-to-Copy & Mass Room Assignment**: Click any **Device** or **Driver** cell to copy all of that device's current values into the sticky bottom row, click any **Room**, attribute, or preference cell to copy just that value, or assign checked devices to any Hubitat **Room** (or `Unassigned`) from the bottom-row Room dropdown.
+- **Click-to-Copy, Mass Room & Default Current State Assignment**: Click any **Device** or **Driver** cell to copy all of that device's current values into the sticky bottom row, click any **Room**, **Default State**, attribute, or preference cell to copy just that value, or assign checked devices to any Hubitat **Room** (or `Unassigned`) and **Default Current State** (scoped to attributes supported by the selected devices, or `Clear (Unset)`) from the bottom-row dropdowns.
 - **Live Range Validation**: Numeric inputs in the bottom row display valid `min–max` placeholders and highlight out-of-range values before execution. Only fields with a value entered are updated; blank fields are left untouched.
 - **Review, Hardware Sync, Smart Diff Skip & Convergence Verification**: Click **Review & Bulk Update** to inspect every planned per-device operation (including smart bulb command consolidation and real driver `updated()` preference saves with automatic 2-stage dynamic preference unlocking). Devices already matching the target value are skipped automatically unless you toggle **Also re-send values to devices that already match**. After execution completes, updated cells show a 6-second convergence check confirmation when the hub reports the new value.
 
@@ -54,7 +54,7 @@
 - **Reload (Zero Radio Traffic)**: Reads the latest stored attribute and preference values straight from Hubitat's database instantaneously without generating wireless mesh traffic.
 - **Advanced -> Poll Hardware**: Sends paced over-the-air `refresh()` radio commands across checked devices (after displaying a mesh/battery impact confirmation dialog) and reloads fresh readings.
 - **Advanced -> Run Command**: Invokes any supported capability or custom driver command (such as `configure()`, `flash()`, or parameterized custom commands) across checked devices with live per-device progress.
-- **Undo History**: Stores up to **15** pre-change snapshots (including previous Room assignments, driver preferences, and color-mode-aware CT vs. RGB bulb states) for 1-click paced rollback.
+- **Undo History**: Stores up to **15** pre-change snapshots (including previous Room assignments, Default Current States, driver preferences, and color-mode-aware CT vs. RGB bulb states) for 1-click paced rollback.
 
 ---
 
@@ -76,9 +76,9 @@
 
 | Resource | Footprint & Bounds |
 | :--- | :--- |
-| **Code & HPM Bundle Size** | `1` App + `6` `#include` Libraries — **`375 KB`** Groovy source (`6,982` lines; **`~83 KB`** compressed HPM library `.zip`) |
+| **Code & HPM Bundle Size** | `1` App + `6` `#include` Libraries — **`406 KB`** Groovy source (`7,562` lines; **`~90 KB`** compressed HPM library `.zip`) |
 | **File Manager Disk Storage** | **`0 KB`** (writes zero files to Hubitat File Manager) |
-| **App `state` & Steady-State RAM** | **`~5–112 KB`** bounded app `state` (OAuth/editor keys plus up to `15` Undo snapshots capped at `48 KB` in `state.undoHistory` and up to `128` discovered driver schemas capped at `64 KB` in `state.discoveredDriverSchemas`; UI bundle cache capped at `16` entries). *Platform compile note:* HPM install/update expands committed JVM memory (`freeOSMemory`) by `~12–20 MB` during `groovyc` compilation |
+| **App `state` & Steady-State RAM** | **`~5–112 KB`** bounded app `state` (OAuth/editor keys plus up to `15` Undo snapshots capped at `48 KB` in `state.undoHistory` and up to `220` discovered driver/variant schemas capped at `64 KB` in `state.discoveredDriverSchemas`; UI bundle cache capped at `16` entries). *Platform compile note:* HPM install/update expands committed JVM memory (`freeOSMemory`) by `~12–20 MB` during `groovyc` compilation |
 | **Background CPU & Timers** | **`0%` background CPU** — registers **`0` device event subscriptions and `0` scheduled background jobs** when the app page is closed |
 
 ---
@@ -118,7 +118,7 @@
 
 - **In-Place HPM Upgrades**: Updating via Hubitat Package Manager preserves your selected device pool, command pacing setting, OAuth/editor keys, and saved Undo snapshots automatically. See [CHANGELOG.md](CHANGELOG.md) for release history.
 - **Uninstallation & Data Preservation**: Removing the app cleanly clears all runtime static caches and app `state` (without touching any existing Hubitat File Manager files or any device preferences/room assignments already applied to your devices).
-- **Sensors & Devices Without Editable Driver Preferences**: Pure read-only sensors, button controllers, or virtual notification devices that expose `0` editable driver preferences appear under the **Sensor, Button & Notification Devices** summary sub-accordion and can be bulk-assigned to Rooms or sent device commands (`refresh`, `configure`, etc.) by switching **Field View** to **Rooms & Commands (All Devices)**.
+- **Sensors & Devices Without Editable Driver Preferences**: Pure read-only sensors, button controllers, or virtual notification devices that expose `0` editable driver preferences appear under the **Sensor, Button & Notification Devices** summary sub-accordion and can be bulk-assigned to Rooms, Default Current States, or sent device commands (`refresh`, `configure`, etc.) by switching **Field View** to **Rooms, Default State & Commands**.
 - **Battery-Powered / Sleepy Zigbee & Z-Wave Devices**: Driver preference writes saved to Hubitat's database take effect on the hub immediately, while radio configuration frames on sleepy battery sensors apply on the device's next wake-up interval (indicated by the battery power badge in the matrix).
 
 ---

@@ -46,6 +46,9 @@ List<Map> getUndoHistorySummaryList() {
                 if (ds.room != null && ds.room.toString().trim() != "") {
                     fieldSet.add("Room")
                 }
+                if (ds.defaultCurrentState != null && ds.defaultCurrentState.toString().trim() != "") {
+                    fieldSet.add("Default State")
+                }
             }
             devNames.sort { a, b -> nordicSortKey(a) <=> nordicSortKey(b) }
             List<String> fieldNames = new ArrayList<String>(fieldSet)
@@ -98,12 +101,21 @@ List<Map> planDeviceOperations(def dev, Map changeSpec, Map<String, Map> cmdMap,
         ])
     }
 
+    String stagedDefState = (changeSpec?.defaultCurrentState ?: "").toString().trim()
+    if (stagedDefState && (stagedDefState == "__CLEAR__" || (SAFE_PREF_KEY_PATTERN.matcher(stagedDefState).matches() && !SENSITIVE_ATTR_OR_PREF_PATTERN.matcher(stagedDefState).matches()))) {
+        ops.add([
+            kind               : "defaultCurrentState",
+            defaultCurrentState: stagedDefState,
+            display            : (stagedDefState == "__CLEAR__") ? "clearDefaultCurrentState()" : "setDefaultCurrentState('${stagedDefState}')"
+        ])
+    }
+
     Map<String, Object> stagedPrefs = (changeSpec?.preferences instanceof Map) ? new LinkedHashMap<String, Object>((Map) changeSpec.preferences) : [:]
     boolean anyPrefPlanned = false
     List<String> prefKeys = new ArrayList<String>(stagedPrefs.keySet())
     prefKeys.sort { a, b ->
-        boolean gateA = (a ==~ /(?i).*(advanced|options|enable).*/)
-        boolean gateB = (b ==~ /(?i).*(advanced|options|enable).*/)
+        boolean gateA = GATE_PREF_KEY_PATTERN.matcher(a).matches()
+        boolean gateB = GATE_PREF_KEY_PATTERN.matcher(b).matches()
         if (gateA != gateB) return gateA ? -1 : 1
         return a.compareToIgnoreCase(b)
     }
@@ -307,9 +319,14 @@ List<Map> planDeviceOperations(def dev, Map changeSpec, Map<String, Map> cmdMap,
             default:
                 String drvId = ""
                 String drvNm = ""
+                String devIdPart = dev.id?.toString()?.trim() ?: ""
                 try { drvId = (dev.getDriverId() ?: "").toString() } catch (Exception ignored) {}
                 try { drvNm = (dev.getTypeName() ?: "").toString().trim() } catch (Exception ignored) {}
-                Map disc = getDiscoveredSchemaForDriver("${drvId}:${drvNm}")
+                String dKeyPart = "${drvId}:${drvNm}"
+                Map disc = getDiscoveredSchemaForDevice(devIdPart, computeDeviceVariantKey(dev, dKeyPart), dKeyPart)
+                if (!(disc?.customSetters instanceof Map) || ((Map) disc.customSetters).isEmpty()) {
+                    disc = getDiscoveredSchemaForDriver(dKeyPart)
+                }
                 Map<String, String> cSetters = (disc?.customSetters instanceof Map) ? (Map<String, String>) disc.customSetters : null
                 Map writeSpec = resolveAttributeWriteSpec(ak, "", [], cmdMap, cSetters)
                 if (writeSpec.writable == true && writeSpec.setterCommand) {
@@ -423,6 +440,22 @@ private Map captureDeviceSnapshotForUndo(def dev, Map changeSpec) {
         String curRm = ""
         try { curRm = (dev.roomName ?: "").toString().trim() } catch (Exception ignored) {}
         snap.room = curRm ?: "Unassigned"
+    }
+    String reqDefState = (changeSpec?.defaultCurrentState ?: "").toString().trim()
+    if (reqDefState && (reqDefState == "__CLEAR__" || (SAFE_PREF_KEY_PATTERN.matcher(reqDefState).matches() && !SENSITIVE_ATTR_OR_PREF_PATTERN.matcher(reqDefState).matches()))) {
+        String prevDef = ""
+        try {
+            if (dev.hasProperty("defaultCurrentState")) {
+                prevDef = (dev.defaultCurrentState ?: "").toString().trim()
+            }
+        } catch (Exception ignored) {}
+        if (!prevDef) {
+            String suppliedPrev = (changeSpec?.prevDefaultCurrentState ?: "").toString().trim()
+            if (suppliedPrev && SAFE_PREF_KEY_PATTERN.matcher(suppliedPrev).matches() && !SENSITIVE_ATTR_OR_PREF_PATTERN.matcher(suppliedPrev).matches()) {
+                prevDef = suppliedPrev
+            }
+        }
+        snap.defaultCurrentState = prevDef ?: "__CLEAR__"
     }
     return snap
 }
@@ -576,8 +609,8 @@ Map executeBulkChangesPayload(Map body) {
         boolean hadPrefOp = false
         for (Map op : ops) {
             try {
-                if (op.kind == "room") {
-                    // Authoritative roomId update runs via authenticated /device/update in browser runner; backend records op & Undo snapshot
+                if (op.kind == "room" || op.kind == "defaultCurrentState") {
+                    // Authoritative roomId & defaultCurrentState updates run via authenticated /device/update in browser runner; backend records op & Undo snapshot
                 } else if (op.kind == "preference") {
                     applyDevicePreferenceSetting(dev, op.key.toString(), op.type.toString(), op.value)
                     hadPrefOp = true
@@ -602,7 +635,7 @@ Map executeBulkChangesPayload(Map body) {
             try {
                 if (dev.hasCommand("updated")) dev.updated()
             } catch (Exception e) {
-                debugLog("Device '${devName}' (#${devId}) updated() failed: ${e.message}")
+                warnLog("Device '${devName}' (#${devId}) updated() failed: ${sanitizeLogMessage(e.message)}")
             }
         }
 
@@ -752,6 +785,9 @@ Map rollbackUndoSnapshotPayload(String snapshotId, Boolean planOnly = false) {
         ]
         if (snap.room != null && snap.room.toString().trim() != "") {
             ch.room = snap.room.toString().trim()
+        }
+        if (snap.defaultCurrentState != null && snap.defaultCurrentState.toString().trim() != "") {
+            ch.defaultCurrentState = snap.defaultCurrentState.toString().trim()
         }
         restoreChanges.add(ch)
     }

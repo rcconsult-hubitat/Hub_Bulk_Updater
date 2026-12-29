@@ -57,7 +57,7 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
   <summary>
     <div class="hubitat-summary-left flex align-items-center">
       <span>Device Matrix</span>
-      <span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question text-base"></i><span class="rc-help-popup">All built-in and custom driver preferences (with dropdown options), custom attribute setters, Hubitat Rooms, and battery vs. mains power indicators are discovered automatically from your hub. Switch to <strong>Rooms &amp; Commands (All Devices)</strong> anytime to include sensor, button, and notification-only devices for bulk Room assignment or custom commands. Filter directly inside any column header (Selected Only under Select, Search / Category / Protocol under Device, Room including <strong>No Room</strong> under Room, Driver / Capability under Driver, or per-column attribute/preference values), click any column title to sort, click a <strong>Device</strong>, <strong>Driver</strong>, <strong>Room</strong>, or value cell to copy values into the bottom row, and click <strong>Review &amp; Bulk Update</strong> to preview and run per-device updates live.</span></span>
+      <span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question text-base"></i><span class="rc-help-popup">All built-in and custom driver preferences (including dynamic per-model <code>configParam##</code> settings with hardware-safe semantic grouping), custom attribute setters, Hubitat Rooms, Default Current States, and battery vs. mains power indicators are discovered automatically from your hub. Switch to <strong>Rooms, Default State &amp; Commands</strong> anytime to include sensor, button, and notification-only devices for bulk Room assignment, Default Current State selection, or custom commands. Filter directly inside any column header (Selected Only under Select, Search / Category / Protocol under Device, Room including <strong>No Room</strong> under Room, Default State including <strong>No Default State</strong> under Default State, Driver / Capability under Driver, or per-column attribute/preference values), click any column title to sort, click a <strong>Device</strong>, <strong>Driver</strong>, <strong>Room</strong>, <strong>Default State</strong>, or value cell to copy values into the bottom row, and click <strong>Review &amp; Bulk Update</strong> to preview and run per-device updates live.</span></span>
     </div>
     <div class="hubitat-summary-right">
       <div id="hbuSummaryControls" class="hbu-summary-controls flex flex-wrap align-items-center gap-2">
@@ -65,7 +65,7 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
           <option value="attrs" selected>Attributes Only</option>
           <option value="both">Both Attributes &amp; Preferences</option>
           <option value="prefs">Driver Preferences Only</option>
-          <option value="rooms">Rooms &amp; Commands (All Devices)</option>
+          <option value="rooms">Rooms, Default State &amp; Commands</option>
         </select>
         <button type="button" id="resetFiltersBtn" class="p-button p-component reliability-action-button p-button-rounded rc-sensor-mini-btn white-space-nowrap" title="Reset all column header filters">
           <span class="p-button-icon p-button-icon-left fa-regular fa-filter-slash"></span><span class="p-button-label">Reset</span>
@@ -109,7 +109,7 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
           <span id="readOnlyDevicesBadge" class="rc-meta-pill">0 devices</span>
         </div>
         <div class="hubitat-summary-right">
-          <span class="text-sm text-500 font-normal">0 editable attributes &amp; 0 driver preferences &middot; Room &amp; Command capable</span>
+          <span class="text-sm text-500 font-normal">0 editable attributes &amp; 0 driver preferences &middot; Room, Default State &amp; Command capable</span>
           <span class="hubitat-accordion-icon"><i class="fa-regular fa-chevron-down"></i></span>
         </div>
       </summary>
@@ -117,9 +117,9 @@ String renderMainPageMatrixAndAccordions(int initialDevCnt, int initialUndoCnt, 
         <div class="rc-sub-accordion-banner flex flex-wrap align-items-center justify-content-between gap-3">
           <div class="flex align-items-center gap-3 flex-1 min-w-0">
             <span class="flex align-items-center justify-content-center border-circle flex-shrink-0 w-2rem h-2rem p-tag p-tag-info" aria-hidden="true"><i class="fa-regular fa-circle-info text-sm"></i></span>
-            <div class="text-sm text-600 line-height-3">Devices listed below expose <strong>0 editable attributes</strong> and <strong>0 driver preferences</strong> (such as notification-only child devices, sensors, button controllers, or virtual status devices). They are hidden in Attribute and Preference views to keep columns compact, while remaining fully editable for <strong>Room assignments</strong> and <strong>Custom Commands</strong> in <strong>Rooms &amp; Commands (All Devices)</strong> view.</div>
+            <div class="text-sm text-600 line-height-3">Devices listed below expose <strong>0 editable attributes</strong> and <strong>0 driver preferences</strong> (such as notification-only child devices, sensors, button controllers, or virtual status devices). They are hidden in Attribute and Preference views to keep columns compact, while remaining fully editable for <strong>Room assignments</strong>, <strong>Default Current State</strong>, and <strong>Custom Commands</strong> in <strong>Rooms, Default State &amp; Commands</strong> view.</div>
           </div>
-          <button type="button" class="p-button p-component reliability-action-button p-button-rounded rc-sensor-mini-btn white-space-nowrap flex-shrink-0" data-switch-field-view="rooms" title="Show all hub devices in the Device Matrix to assign Rooms or run Custom Commands">
+          <button type="button" class="p-button p-component reliability-action-button p-button-rounded rc-sensor-mini-btn white-space-nowrap flex-shrink-0" data-switch-field-view="rooms" title="Show all hub devices in the Device Matrix to assign Rooms, Default Current State, or run Custom Commands">
             <span class="p-button-icon p-button-icon-left fa-regular fa-bed-front"></span><span class="p-button-label">Open in Matrix</span>
           </button>
         </div>

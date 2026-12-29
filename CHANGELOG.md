@@ -2,6 +2,13 @@
 
 All notable user-facing changes to **Hub Bulk Updater** (`rcHubBulkUpdater`) are documented in this file.
 
+## [1.1.0] - 2026-12-29
+
+### Added
+- **Dynamic Per-Model / Per-Device Driver Preference Discovery**: Introspects driver preferences per hardware/firmware variant (`driver + manufacturer/model/deviceType/firmware`) and per device on dynamic conditional Groovy drivers (such as multi-model Zooz and Inovelli drivers) so each row only exposes preferences actually supported by that physical device.
+- **Hardware-Safe Semantic Grouping for Generic `configParam##` Settings**: Automatically groups generic numbered preference keys (`configParam##`, `param##`, etc.) by normalized human-readable title and compatible value domain (`enum` option value map or numeric range) while writing back to each device's native `configParam##` key on save—preventing unrelated settings on different models from colliding under the same parameter number and allowing matching settings across models to bulk-edit together safely.
+- **Bulk `Default Current State` Editing, Filtering & Undo Rollback**: Expanded **Rooms & Commands (All Devices)** into **Rooms, Default State & Commands** with a sortable/filterable **Default State** column (including **No Default State** and **Has Value** filters), click-to-copy cell values, per-device supported-attribute validation in **Review & Bulk Update**, combined single-POST Room + Default State saving (preserving `showOnHome`), and full 1-click **Undo History** restoration.
+
 ## [1.0.3] - 2026-12-28
 
 ### Changed

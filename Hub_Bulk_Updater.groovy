@@ -12,8 +12,8 @@ import java.util.regex.Pattern
 @Field static ConcurrentHashMap<String, String> STATIC_ASSET_CACHE = new ConcurrentHashMap<String, String>()
 @Field static ConcurrentHashMap<String, List<Map>> DRIVER_PREF_SCHEMA_CACHE = new ConcurrentHashMap<String, List<Map>>()
 @Field static ConcurrentHashMap<String, Map> DRIVER_STATIC_META_CACHE = new ConcurrentHashMap<String, Map>()
-@Field static final String APP_VERSION = "1.0.3"
-@Field static final String STATIC_BUNDLE_VERSION = "hbu43"
+@Field static final String APP_VERSION = "1.1.0"
+@Field static final String STATIC_BUNDLE_VERSION = "hbu45"
 @Field static final int MAX_UNDO_SNAPSHOTS = 15
 @Field static final int MAX_UNDO_HISTORY_STATE_BYTES = 49152
 @Field static final int MAX_DRIVER_SCHEMA_STATE_BYTES = 65536
@@ -41,6 +41,12 @@ import java.util.regex.Pattern
 @Field static final Pattern HTML_TAG_STRIP_PATTERN = ~/<[^>]+>/
 @Field static final Pattern MULTI_WS_COLLAPSE_PATTERN = ~/\s+/
 @Field static final Pattern NON_NUMERIC_STRIP_PATTERN = ~/[^0-9.-]/
+@Field static final Pattern GENERIC_PARAM_KEY_PATTERN = ~/(?i)^(?:config_?param|param(?:eter)?|zwave_?param|zigbee_?param|pref(?:erence)?|setting)_?\d+[a-z]?$/
+@Field static final Pattern PREF_TITLE_LEAD_NUM_PATTERN = ~/(?i)^(?:\[\s*(?:param(?:eter)?\s*)?#?\s*\d+\s*\]\s*|\(\s*(?:param(?:eter)?\s*)?#?\s*\d+\s*\)\s*|param(?:eter)?\s*#?\s*\d+\s*[:.\-\)\]]\s*|#\s*\d+\s*[:.\-]\s*|\d+\s*[:.\)]\s*)+/
+@Field static final Pattern PREF_TITLE_TRAIL_NUM_PATTERN = ~/(?i)(?:\s*[\-\u2013\u2014]\s*default\s*:.*$|\s*\(\s*(?:param(?:eter)?\s*#?\s*\d+|#\s*\d+|default\s*:[^)]*)\s*\)\s*$|\s*\[\s*(?:param(?:eter)?\s*#?\s*\d+|#\s*\d+|default\s*:[^\]]*)\s*\]\s*$)+/
+@Field static final Pattern SLUG_NON_ALNUM_PATTERN = ~/[^\p{L}\p{N}]+/
+@Field static final Pattern EDGE_UNDERSCORE_PATTERN = ~/^_+|_+$/
+@Field static final Pattern GATE_PREF_KEY_PATTERN = ~/(?i).*(advanced|options|enable).*/
 
 @Field static final Set<String> IGNORED_INTERNAL_ATTRS = [
     "checkInterval", "color", "DeviceWatch-DeviceStatus", "DeviceWatch-Enroll", "healthStatus", "hubAccessToken", "mobileDeviceId"
@@ -109,10 +115,10 @@ definition(
     name: "Hub Bulk Updater",
     namespace: "rcHubBulkUpdater",
     author: "Rasmus Christiansen",
-    description: "Side-by-side UI2 device matrix to compare editable attributes & driver preferences, view battery vs. mains power icons, execute client-paced bulk updates, run bulk commands, and roll back via 1-click Undo.",
+    description: "Side-by-side UI2 device matrix to compare editable attributes, dynamic driver preferences, Rooms & Default Current States, execute client-paced bulk updates, run bulk commands, and roll back via 1-click Undo.",
     category: "Utility",
     menu: "Apps",
-    version: "1.0.3",
+    version: "1.1.0",
     iconUrl: "",
     iconX2Url: "",
     installOnOpen: true,

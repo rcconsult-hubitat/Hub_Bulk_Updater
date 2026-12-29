@@ -103,11 +103,51 @@ String getMatrixActionsControllerJs() {
       if (pErr) {
         var badPEl = document.querySelector('#matrixTfoot input[data-bulk-kind="pref"][data-bulk-key="' + pk + '"]');
         if (badPEl && badPEl.focus) badPEl.focus();
-        showInlineNotice("Invalid value for '" + pk + "' (" + draft.preferences[pk] + "): " + pErr + ".", true);
+        var pLblErr = pMeta.label || pk;
+        showInlineNotice("Invalid value for '" + pLblErr + "' (" + draft.preferences[pk] + "): " + pErr + ".", true);
         return false;
       }
     }
     return true;
+  }
+
+  function loadHubDevicesMetadataCatalog() {
+    return fetch("/hub2/devicesList", { method: "GET", credentials: "same-origin", cache: "no-store" })
+      .then(function(r) {
+        if (!r || !r.ok || (r.redirected && r.url && r.url.indexOf("/login") !== -1)) return null;
+        return r.json();
+      })
+      .then(function(payload) {
+        var rows = (payload && Array.isArray(payload.devices)) ? payload.devices : [];
+        if (rows.length === 0) return false;
+        var defStates = {};
+        var devAttrs = {};
+        for (var i = 0; i < rows.length; i++) {
+          var dObj = rows[i] && rows[i].data ? rows[i].data : null;
+          if (!dObj || dObj.id === undefined || dObj.id === null) continue;
+          var idStr = String(dObj.id).trim();
+          if (!idStr) continue;
+          var ds = String(dObj.defaultCurrentState || "").trim();
+          defStates[idStr] = ds;
+          var cStates = Array.isArray(dObj.currentStates) ? dObj.currentStates : [];
+          var aList = [];
+          for (var c = 0; c < cStates.length; c++) {
+            var ck = cStates[c] && cStates[c].key ? String(cStates[c].key).trim() : "";
+            if (ck && aList.indexOf(ck) < 0) aList.push(ck);
+          }
+          if (aList.length > 0) devAttrs[idStr] = aList;
+          if (state.deviceById && state.deviceById[idStr]) {
+            state.deviceById[idStr].defaultCurrentState = ds;
+          }
+        }
+        state.hubDefaultStates = defStates;
+        state.hubDeviceAttrs = devAttrs;
+        return true;
+      })
+      .catch(function(err) {
+        if (typeof console !== "undefined" && console.warn) console.warn("[Hub Bulk Updater] Failed loading /hub2/devicesList:", err && err.message ? err.message : err);
+        return false;
+      });
   }
 
   function loadHubRoomsCatalog() {
@@ -220,9 +260,10 @@ String getMatrixActionsControllerJs() {
   function syncDeviceHardwareAndRoom(devId, changeSpec) {
     if (!changeSpec) return Promise.resolve(true);
     var reqRoom = changeSpec.room ? String(changeSpec.room).trim() : "";
+    var reqDefState = changeSpec.defaultCurrentState ? String(changeSpec.defaultCurrentState).trim() : "";
     var reqPrefs = (changeSpec.preferences && typeof changeSpec.preferences === "object") ? changeSpec.preferences : {};
     var prefKeys = Object.keys(reqPrefs);
-    if (!reqRoom && prefKeys.length === 0) return Promise.resolve(true);
+    if (!reqRoom && !reqDefState && prefKeys.length === 0) return Promise.resolve(true);
 
     var ensureRooms = (reqRoom && (!Array.isArray(state.hubRooms) || state.hubRooms.length === 0))
       ? loadHubRoomsCatalog()
@@ -232,11 +273,14 @@ String getMatrixActionsControllerJs() {
       return fetchDeviceFullJson(devId);
     }).then(function(fj) {
       var chain = Promise.resolve(fj);
-      if (reqRoom) {
+      if (reqRoom || reqDefState) {
         chain = chain.then(function(curFj) {
-          var targetRoomId = resolveHubRoomIdByName(reqRoom);
-          if (targetRoomId === null) throw new Error("Room '" + reqRoom + "' not found on hub.");
           var dv = curFj.device || {};
+          var targetRoomId = reqRoom ? resolveHubRoomIdByName(reqRoom) : (Number(dv.roomId) || 0);
+          if (reqRoom && targetRoomId === null) throw new Error("Room '" + reqRoom + "' not found on hub.");
+          var targetDefState = reqDefState
+            ? (reqDefState === "__CLEAR__" ? "" : reqDefState)
+            : String(dv.defaultCurrentState || "");
           var dashIds = Array.isArray(curFj.dashboards)
             ? curFj.dashboards.filter(function(d) { return d && d.selected; }).map(function(d) { return d.id; })
             : [];
@@ -251,6 +295,8 @@ String getMatrixActionsControllerJs() {
             deviceTypeId: dv.deviceTypeId,
             deviceTypeReadableType: dv.deviceTypeReadableType,
             roomId: targetRoomId,
+            defaultCurrentState: targetDefState,
+            showOnHome: Boolean(dv.showOnHome),
             meshEnabled: dv.meshEnabled,
             retryEnabled: dv.retryEnabled,
             meshFullSync: dv.meshFullSync,
@@ -283,12 +329,16 @@ String getMatrixActionsControllerJs() {
             body: params.toString()
           }).then(function(ur) {
             if (!ur || !ur.ok || (ur.redirected && ur.url && ur.url.indexOf("/login") !== -1)) {
-              throw new Error("Room update failed (HTTP " + (ur ? ur.status : "error") + ")");
+              throw new Error("Device metadata update failed (HTTP " + (ur ? ur.status : "error") + ")");
             }
             return ur.json();
           }).then(function(uj) {
             if (!uj || uj.status !== "success") {
-              throw new Error("Hub rejected Room update for device #" + devId);
+              throw new Error("Hub rejected Device metadata update for device #" + devId);
+            }
+            if (state.hubDefaultStates) state.hubDefaultStates[String(devId)] = targetDefState;
+            if (state.deviceById && state.deviceById[String(devId)]) {
+              state.deviceById[String(devId)].defaultCurrentState = targetDefState;
             }
             return (prefKeys.length > 0) ? fetchDeviceFullJson(devId) : curFj;
           });
@@ -320,11 +370,12 @@ String getMatrixActionsControllerJs() {
     });
   }
 
+''' + "\n" + '''
   function openReviewBulkUpdateModal() {
     if (state.isUpdatingBulk || state.modalBusyLock) return;
     var draft = getNonEmptyBulkDraft();
     if (draft.count === 0) {
-      showInlineNotice("Select a Room or enter at least one attribute or preference value in the bottom row first.", true);
+      showInlineNotice("Select a Room, Default State, or enter at least one attribute or preference value in the bottom row first.", true);
       return;
     }
     var visible = getVisibleDevices();
@@ -346,8 +397,27 @@ String getMatrixActionsControllerJs() {
     if (!validateBulkDraftRanges(draft, attrMetaByKey, prefMetaByKey)) return;
 
     var sortedAttrKeys = Object.keys(draft.attributes).sort(byAlpha);
-    var sortedPrefKeys = Object.keys(draft.preferences).sort(byAlpha);
-    var changedKeysList = (draft.room ? ["Room"] : []).concat(sortedAttrKeys).concat(sortedPrefKeys);
+    var sortedPrefKeys = Object.keys(draft.preferences).sort(function(a, b) {
+      var la = (prefMetaByKey[a] && prefMetaByKey[a].label) ? prefMetaByKey[a].label : a;
+      var lb = (prefMetaByKey[b] && prefMetaByKey[b].label) ? prefMetaByKey[b].label : b;
+      return byAlpha(la, lb);
+    });
+    var sortedPrefSummaryNames = sortedPrefKeys.map(function(pk) {
+      return (prefMetaByKey[pk] && prefMetaByKey[pk].label) ? prefMetaByKey[pk].label : pk;
+    });
+    var changedKeysList = (draft.room ? ["Room"] : [])
+      .concat(draft.defaultState ? ["Default State"] : [])
+      .concat(sortedAttrKeys)
+      .concat(sortedPrefSummaryNames);
+
+    function resolveSupportedDeviceStateAttr(d, reqAttr) {
+      var supported = getDeviceSupportedStateAttrs(d);
+      var low = String(reqAttr || "").toLowerCase();
+      for (var s = 0; s < supported.length; s++) {
+        if (supported[s].toLowerCase() === low) return supported[s];
+      }
+      return "";
+    }
 
     function computePlan(forceMatching) {
       var planRows = [];
@@ -359,8 +429,11 @@ String getMatrixActionsControllerJs() {
       for (var i = 0; i < targets.length; i++) {
         var d = targets[i];
         var devRoom = "";
+        var devDefState = "";
+        var prevDefState = "";
         var devAttrs = {};
         var devPrefs = {};
+        var expectedPrefCols = {};
         var chips = [];
         var supportedAny = false;
         var matchedOnDev = 0;
@@ -374,6 +447,34 @@ String getMatrixActionsControllerJs() {
           } else {
             devRoom = draft.room;
             chips.push('<span class="hbu-review-change-chip is-attr"><strong>Room</strong>: ' + esc(curRoom) + " &rarr; <strong>" + esc(draft.room) + "</strong></span>");
+          }
+        }
+
+        if (draft.defaultState) {
+          var curDs = String(d.defaultCurrentState || "").trim();
+          if (draft.defaultState === "__CLEAR__") {
+            supportedAny = true;
+            if (!forceMatching && !curDs) {
+              matchedOnDev++;
+              skippedFieldCount++;
+            } else {
+              devDefState = "__CLEAR__";
+              prevDefState = curDs;
+              chips.push('<span class="hbu-review-change-chip is-attr"><strong>Default State</strong>: ' + esc(curDs || "Unset") + " &rarr; <strong>Unset</strong></span>");
+            }
+          } else {
+            var matchedAttr = resolveSupportedDeviceStateAttr(d, draft.defaultState);
+            if (matchedAttr) {
+              supportedAny = true;
+              if (!forceMatching && curDs === matchedAttr) {
+                matchedOnDev++;
+                skippedFieldCount++;
+              } else {
+                devDefState = matchedAttr;
+                prevDefState = curDs;
+                chips.push('<span class="hbu-review-change-chip is-attr"><strong>Default State</strong>: ' + esc(curDs || "Unset") + " &rarr; <strong>" + esc(matchedAttr) + "</strong></span>");
+              }
+            }
           }
         }
 
@@ -399,33 +500,42 @@ String getMatrixActionsControllerJs() {
           var pk = sortedPrefKeys[kp];
           if (d.preferences && d.preferences[pk]) {
             supportedAny = true;
-            var pType = d.preferences[pk].type;
+            var pRec = d.preferences[pk];
+            var pType = pRec.type;
+            var nativePk = pRec.nativeKey ? String(pRec.nativeKey) : pk;
+            var pColLbl = (prefMetaByKey[pk] && prefMetaByKey[pk].label) ? prefMetaByKey[pk].label : pk;
             var typedVal = (pType === "bool" || pType === "boolean")
               ? (String(draft.preferences[pk]).toLowerCase() === "true")
               : draft.preferences[pk];
-            var curP = d.preferences[pk].value;
+            var curP = pRec.value;
             if (!forceMatching && valuesMatchSmart(curP, typedVal)) {
               matchedOnDev++;
               skippedFieldCount++;
               continue;
             }
-            devPrefs[pk] = typedVal;
+            devPrefs[nativePk] = typedVal;
+            expectedPrefCols[pk] = typedVal;
             var pOptMap = prefMetaByKey[pk] ? ensurePrefOptionLabelMap(prefMetaByKey[pk]) : null;
             var oldPDisp = formatPrefValShort(curP, pOptMap);
             var newPDisp = formatPrefValShort(typedVal, pOptMap);
-            chips.push('<span class="hbu-review-change-chip is-pref"><strong>' + esc(pk) + "</strong>: " + (oldPDisp ? (esc(oldPDisp) + " &rarr; ") : "") + "<strong>" + esc(newPDisp) + "</strong></span>");
+            var chipPrefName = (nativePk !== pColLbl) ? (pColLbl + " [" + nativePk + "]") : pColLbl;
+            chips.push('<span class="hbu-review-change-chip is-pref"><strong>' + esc(chipPrefName) + "</strong>: " + (oldPDisp ? (esc(oldPDisp) + " &rarr; ") : "") + "<strong>" + esc(newPDisp) + "</strong></span>");
           }
         }
         if (chips.length > 0) {
           var cSpec = { deviceId: d.id, attributes: devAttrs, preferences: devPrefs };
           if (devRoom) cSpec.room = devRoom;
+          if (devDefState) {
+            cSpec.defaultCurrentState = devDefState;
+            cSpec.prevDefaultCurrentState = prevDefState;
+          }
           planRows.push({
             device: d,
             changeSpec: cSpec,
             chipsHtml: chips.join(""),
             opCount: chips.length
           });
-          expectedTargets[d.id] = { room: devRoom, attributes: devAttrs, preferences: devPrefs };
+          expectedTargets[d.id] = { room: devRoom, defaultState: devDefState, attributes: devAttrs, preferences: expectedPrefCols };
         } else if (supportedAny && matchedOnDev > 0) {
           alreadyMatchedDevCount++;
         } else {
@@ -550,6 +660,7 @@ String getMatrixActionsControllerJs() {
           var totalOps = 0;
 ''' + "\n" + '''
           function runNextDevice(idx) {
+            if (el("deviceMatrixCard") === null || !document.body.contains(el("deviceMatrixCard"))) return;
             var item = runRows[idx];
             var rowEl = el("hbuRevRow_" + idx);
             var statEl = el("hbuRevStat_" + idx);
@@ -632,7 +743,7 @@ String getMatrixActionsControllerJs() {
                 if (pTxt) pTxt.innerHTML = "Verifying updated states across <strong>" + succeededCount + "</strong> device(s)...";
                 setTimeout(function() {
                   reloadBootstrapData(true, runExpected).then(function() {
-                    if (failedCount === 0) state.bulkDraft = { room: "", attributes: {}, preferences: {} };
+                    if (failedCount === 0) state.bulkDraft = { room: "", defaultState: "", attributes: {}, preferences: {} };
                     setBulkUpdateBtnDomState(false, "", "fa-bolt");
                     renderMatrix();
                     state.modalBusyLock = false;
@@ -665,7 +776,11 @@ String getMatrixActionsControllerJs() {
   var verifiedCellsTimer = null;
 
   function reloadBootstrapData(skipCache, verifyAgainstTargets, rethrowOnErr) {
-    return apiGet("/api/bootstrap" + (skipCache ? "?skipCache=true" : "")).then(function(data) {
+    return Promise.all([
+      apiGet("/api/bootstrap" + (skipCache ? "?skipCache=true" : "")),
+      loadHubDevicesMetadataCatalog()
+    ]).then(function(pair) {
+      var data = pair[0];
       ingestBootstrapPayload(data);
       if (verifyAgainstTargets) {
         var verified = {};
@@ -675,6 +790,12 @@ String getMatrixActionsControllerJs() {
           if (!dev || !exp) continue;
           if (exp.room && valuesMatchSmart(dev.room || "Unassigned", exp.room)) {
             verified[devId + ":room:room"] = true;
+          }
+          if (exp.defaultState) {
+            var wantDs = exp.defaultState === "__CLEAR__" ? "" : exp.defaultState;
+            if (String(dev.defaultCurrentState || "").trim() === wantDs) {
+              verified[devId + ":defaultState:defaultState"] = true;
+            }
           }
           if (exp.attributes && dev.attributes) {
             for (var ak in exp.attributes) {
@@ -784,6 +905,7 @@ String getMatrixActionsControllerJs() {
       var cmdSucceeded = 0;
       var cmdStepDelay = Math.max(0, Math.min(Number(state.defaultPacingMs !== undefined ? state.defaultPacingMs : 75), 500));
       function runNextCmdStep(idx) {
+        if (el("deviceMatrixCard") === null || !document.body.contains(el("deviceMatrixCard"))) return;
         if (execLbl) execLbl.textContent = "Executing " + (idx + 1) + "/" + targets.length + "...";
         var isFinal = (idx + 1 >= targets.length);
         apiPost("/api/bulk/command", {
@@ -837,6 +959,12 @@ String getMatrixActionsControllerJs() {
       var dMeta = (rd.driverKey && drvCat[rd.driverKey]) ? drvCat[rd.driverKey] : null;
       if (!Array.isArray(rd.capabilities)) rd.capabilities = (dMeta && Array.isArray(dMeta.capabilities)) ? dMeta.capabilities : [];
       if (!Array.isArray(rd.commands)) rd.commands = (dMeta && Array.isArray(dMeta.commands)) ? dMeta.commands : [];
+      if (!Array.isArray(rd.stateAttrs)) rd.stateAttrs = (dMeta && Array.isArray(dMeta.stateAttrs)) ? dMeta.stateAttrs : [];
+      if (state.hubDefaultStates && Object.prototype.hasOwnProperty.call(state.hubDefaultStates, String(rd.id))) {
+        rd.defaultCurrentState = state.hubDefaultStates[String(rd.id)];
+      } else {
+        rd.defaultCurrentState = String(rd.defaultCurrentState || "").trim();
+      }
       if (rd.attributes && typeof rd.attributes === "object") {
         var normAttrs = {};
         for (var ak in rd.attributes) {
@@ -855,10 +983,10 @@ String getMatrixActionsControllerJs() {
         for (var pk in rd.preferences) {
           if (!Object.prototype.hasOwnProperty.call(rd.preferences, pk)) continue;
           var pcell = rd.preferences[pk];
-          if (pcell && typeof pcell === "object" && Object.prototype.hasOwnProperty.call(pcell, "value")) {
-            normPrefs[pk] = pcell;
+          if (pcell && typeof pcell === "object" && Object.prototype.hasOwnProperty.call(pcell, "v")) {
+            normPrefs[pk] = { value: pcell.v, type: prefTypeByKey[pk] || "text", nativeKey: pcell.k || pk };
           } else {
-            normPrefs[pk] = { value: pcell, type: prefTypeByKey[pk] || "text" };
+            normPrefs[pk] = { value: pcell, type: prefTypeByKey[pk] || "text", nativeKey: pk };
           }
         }
         rd.preferences = normPrefs;
@@ -1068,7 +1196,7 @@ String getMatrixActionsControllerJs() {
       ev.preventDefault();
       ev.stopPropagation();
       var keepView = (state.filters && state.filters.fieldView === "rooms") ? "rooms" : "attrs";
-      state.filters = { search: "", fieldView: keepView, selectedOnly: false, category: "", room: "", capability: "", driver: "", protocol: "", colFilters: {} };
+      state.filters = { search: "", fieldView: keepView, selectedOnly: false, category: "", room: "", defaultState: "", capability: "", driver: "", protocol: "", colFilters: {} };
       if (el("fieldViewFilter")) {
         el("fieldViewFilter").value = keepView;
         if (el("fieldViewFilter")._pvSync) el("fieldViewFilter")._pvSync();
@@ -1182,6 +1310,7 @@ String getMatrixActionsControllerJs() {
           var polledTotal = 0;
           var pollDelay = Math.max(0, Math.min(Number(state.defaultPacingMs !== undefined ? state.defaultPacingMs : 75), 500));
           function runNextPollStep(idx) {
+            if (!rootCardEl || !document.body.contains(rootCardEl)) return;
             if (pLbl) pLbl.textContent = "Polling " + (idx + 1) + "/" + pollIds.length + "...";
             apiPost("/api/devices/refresh", { deviceIds: [pollIds[idx]] }).then(function(res) {
               if (res && res.refreshedCount) polledTotal += res.refreshedCount;
@@ -1234,6 +1363,7 @@ String getMatrixActionsControllerJs() {
         }
         var undoDelay = Math.max(0, Math.min(Number(state.defaultPacingMs !== undefined ? state.defaultPacingMs : 75), 500));
         function runNextUndoStep(idx) {
+          if (!rootCardEl || !document.body.contains(rootCardEl)) return;
           if (uLbl) uLbl.textContent = "Restoring " + (idx + 1) + "/" + restoreList.length + "...";
           var isFinalUndo = (idx + 1 >= restoreList.length);
           apiPost("/api/bulk/apply", {
@@ -1434,8 +1564,8 @@ String getMatrixActionsControllerJs() {
   }).then(function(data) {
     ingestBootstrapPayload(data);
     renderMatrix();
-    loadHubRoomsCatalog().then(function(loaded) {
-      if (loaded) renderMatrix();
+    Promise.all([loadHubRoomsCatalog(), loadHubDevicesMetadataCatalog()]).then(function(flags) {
+      if (flags[0] || flags[1]) renderMatrix();
     });
     setTimeout(function() {
       syncLocalHubDriverSchemas();

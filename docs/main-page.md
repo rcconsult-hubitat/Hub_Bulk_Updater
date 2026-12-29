@@ -34,7 +34,7 @@ In the **Device Matrix** accordion header, three controls shape what columns and
   - **Attributes Only** *(Default)*: Displays editable device states (`switch`, `level`, `colorTemperature`, `hue`, `saturation`, `thermostatSetpoint`, `position`, and custom writable attributes), marked with a **blue** indicator dot.
   - **Both Attributes & Preferences**: Displays editable attributes side by side with built-in and custom driver preferences in one unified table.
   - **Driver Preferences Only**: Focuses exclusively on driver settings (ramp rates, power-restore modes, LED indicator colors, reporting intervals, motion timeouts, auto-off timers, driver logging toggles), marked with a **teal** indicator dot.
-  - **Rooms & Commands (All Devices)**: Displays **100% of hub devices**—including notification-only child devices, sensors, button controllers, and virtual status devices—in a compact `[Select | Device | Room | Driver]` matrix for bulk Room assignment and Custom Commands. Whenever you search or filter in Attribute/Preference views and matching devices exist outside the current view, Hub Bulk Updater displays a 1-click button to reveal them in **Rooms & Commands (All Devices)**.
+  - **Rooms, Default State & Commands**: Displays **100% of hub devices**—including notification-only child devices, sensors, button controllers, and virtual status devices—in a compact `[Select | Device | Room | Default State | Driver]` matrix for bulk Room assignment, bulk **Default Current State** (*Status* column attribute in Hubitat's Devices and Rooms views) selection, and Custom Commands. Whenever you search or filter in Attribute/Preference views and matching devices exist outside the current view, Hub Bulk Updater displays a 1-click button to reveal them in **Rooms, Default State & Commands**.
 - **Reset**: Clears all active column header filters and restores rows immediately.
 - **Reload**: Performs an instant, **zero-radio-traffic** database read of the latest stored attribute and preference values straight from Hubitat (displaying live `Reloading...` / `Reloaded` status directly inside the button).
 
@@ -48,21 +48,23 @@ In the **Device Matrix** accordion header, three controls shape what columns and
 
 On first open (and whenever new drivers appear on your hub), Hub Bulk Updater's built-in **Command & Preference Inspector** (`HubBulkUpdaterInspector`) automatically authorizes your hub devices and introspects both **built-in** and **custom Groovy drivers**:
 
-- Discovers human-readable driver preference titles, `bool` switches, `enum` dropdown option labels, string fields, and numeric `min..max` range constraints automatically (showing a non-blocking `Scanning hub drivers...` pill while background introspection completes).
+- Discovers human-readable driver preference titles, `bool` switches, `enum` dropdown option labels, string fields, and numeric `min..max` range constraints automatically across hardware/firmware variants (and per device on dynamic multi-model drivers)—showing a non-blocking `Scanning hub drivers...` pill while background introspection completes.
+- Safely groups generic parameter keys (`configParam##`, `param##`) by normalized semantic title and compatible value domain (`enum` option value map or numeric range) so unrelated settings on different models sharing one driver never collide in the same column, while compatible settings across parameter numbers bulk-edit together and map back to each device's native `configParam##` key on save.
 - Maps standard Hubitat capabilities alongside custom writable attribute setter commands (while automatically blocking sensitive credential-like fields such as `token`, `password`, `secret`, or `api_key`).
-- Deduplicates capability, command, and preference schemas once per unique driver so large device fleets load and filter quickly.
+- Deduplicates capability, command, and preference schemas within a bounded `64 KB` cache so large device fleets load and filter quickly.
 
 ---
 
 ## Two-Row Header Filters, Sorting & Power Badges
 
-Click **any** column title (**Device**, **Room**, **Driver**, or any **Editable Attribute** / **Driver Preference**) to sort alphabetically (`A–Z, æ, ø, å`) or numerically ascending/descending. Every column also provides inline filtering right inside the sticky second header row:
+Click **any** column title (**Device**, **Room**, **Default State**, **Driver**, or any **Editable Attribute** / **Driver Preference**) to sort alphabetically (`A–Z, æ, ø, å`) or numerically ascending/descending. Every column also provides inline filtering right inside the sticky second header row:
 
 | Column | Filter Controls & Usage |
 | :--- | :--- |
 | **Select (`☐` / Filter icon)** | Header checkbox selects or clears all visible rows (**Shift+Click** row checkboxes to select a range). Click the **filter icon** underneath to toggle **Selected Only** mode and hide unchecked rows. |
 | **Device** | **Search...** text box (matches device name, room, driver, protocol, and `battery` / `mains`), **All Categories** dropdown (*Battery Powered*, *Bulbs & Color Lights*, *Dimmers & Levels*, *Fans*, *Locks*, *Mains Powered*, *Sensors & Battery*, *Switches & Outlets*, *Thermostats & TRVs*, *Window Shades & Blinds*), and **All Protocols** dropdown (*Matter*, *Virtual*, *Virtual / LAN*, *Z-Wave*, *Zigbee*, *Hub Mesh / Linked*). |
 | **Room** | Filter to any Hubitat **Room** or **No Room** (unassigned) devices. |
+| **Default State** *(in Rooms, Default State & Commands view)* | Filter to **No Default State** (unset), **Has Value**, or any specific **Default Current State** attribute currently assigned on your hub. |
 | **Driver** | Filter by **All Drivers** (exact driver type) and/or **All Capabilities** (any capability supported by the device). |
 | **Attribute & Preference Columns** | `enum` and `bool` columns provide a clean dropdown (including **Has Value** and **n/a only**). Numeric and text columns accept exact values or comparison expressions: `80`, `=80`, `!=0`, `>50`, `>=75`, `<3000`, `<=2700`, `*` (any device with a value for the field), or `n/a` (unsupported or unset). |
 
@@ -77,8 +79,8 @@ Pinned to the bottom of the matrix (`tfoot`), the bulk update row lets you stage
 
 - **1-Click Template Copy**:
   - Click any row's **Device** or **Driver** cell to copy **all** of that device's current attribute and preference values into the sticky bottom row as a template.
-  - Click any individual **Room**, **Attribute**, or **Driver Preference** cell to copy **just that single value** into the corresponding bottom-row control.
-- **Mass Room Assignment**: Select any Hubitat Room (or `Unassigned`) from the bottom-row **Room** dropdown to move all checked devices into that room in one batch, or leave it at `—` to keep existing rooms unchanged.
+  - Click any individual **Room**, **Default State**, **Attribute**, or **Driver Preference** cell to copy **just that single value** into the corresponding bottom-row control.
+- **Mass Room & Default Current State Assignment**: Select any Hubitat Room (or `Unassigned`) from the bottom-row **Room** dropdown, or switch to **Rooms, Default State & Commands** and choose a **Default State** attribute (automatically scoped to attributes supported by the selected devices, or `Clear (Unset)`) to update Hubitat's Devices/Rooms *Status* attribute in one batch.
 - **Live `min–max` Range Validation**: Numeric inputs display their discovered valid range as a placeholder (for example, `1500–9000` for `colorTemperature` or `0–100` for `level`) and highlight out-of-range entries immediately before execution can begin.
 - **Blank Fields Stay Untouched**: Only fields where you enter or select a value are included in the update—every blank input or `—` dropdown is left completely untouched.
 
@@ -86,7 +88,7 @@ Pinned to the bottom of the matrix (`tfoot`), the bulk update row lets you stage
 
 ## Sensor, Button & Notification Devices Sub-Accordion
 
-Directly below the editable matrix during Attribute and Preference views, the nested **Sensor, Button & Notification Devices** sub-accordion (`0 editable attributes & 0 driver preferences · Room & Command capable`) groups notification-only child devices, pure sensors, button controllers, and virtual status devices separately so they do not clutter attribute/preference columns—while providing full sorting, mains/battery power badges, and a 1-click **Open in Matrix** button that switches straight to **Rooms & Commands (All Devices)** for bulk Room assignment or Custom Commands.
+Directly below the editable matrix during Attribute and Preference views, the nested **Sensor, Button & Notification Devices** sub-accordion (`0 editable attributes & 0 driver preferences · Room, Default State & Command capable`) groups notification-only child devices, pure sensors, button controllers, and virtual status devices separately so they do not clutter attribute/preference columns—while providing full sorting, Default State pills, mains/battery power badges, and a 1-click **Open in Matrix** button that switches straight to **Rooms, Default State & Commands** for bulk Room assignment, Default Current State selection, or Custom Commands.
 
 ---
 
@@ -118,7 +120,7 @@ Opens the bulk command runner modal for your checked devices:
 ### `Undo History` (15 Pre-Change Snapshots)
 Every approved **Review & Bulk Update** batch automatically records a pre-change snapshot before modifying a single device:
 - Retains up to **15** bounded snapshots under the **Undo History** accordion, showing timestamp, affected device count, and a summary of changed fields.
-- Clicking **Restore** on any snapshot restores each device's previous **Room assignment**, **Driver Preferences** (re-running driver `updated()`), and **Editable Attributes** (including color-mode-aware `CT` vs. `RGB` smart-bulb restoration) using the same mesh-safe per-device pacing.
+- Clicking **Restore** on any snapshot restores each device's previous **Room assignment**, **Default Current State**, **Driver Preferences** (re-running driver `updated()`), and **Editable Attributes** (including color-mode-aware `CT` vs. `RGB` smart-bulb restoration) using the same mesh-safe per-device pacing.
 
 ---
 

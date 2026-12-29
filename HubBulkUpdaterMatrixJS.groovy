@@ -35,6 +35,8 @@ String getMatrixCoreControllerJs() {
     schema: { attributeColumns: [], preferenceColumns: [] },
     filtersMeta: { rooms: [], drivers: [], protocols: [], capabilities: [] },
     hubRooms: [],
+    hubDefaultStates: {},
+    hubDeviceAttrs: {},
     syncedDriverVersions: {},
     isSyncingDrivers: false,
     defaultPacingMs: 75,
@@ -45,6 +47,7 @@ String getMatrixCoreControllerJs() {
       selectedOnly: false,
       category: "",
       room: "",
+      defaultState: "",
       capability: "",
       driver: "",
       protocol: "",
@@ -59,7 +62,7 @@ String getMatrixCoreControllerJs() {
     selectedIds: {},
     hasInitializedSelection: false,
     lastClickedId: "",
-    bulkDraft: { room: "", attributes: {}, preferences: {} },
+    bulkDraft: { room: "", defaultState: "", attributes: {}, preferences: {} },
     isUpdatingBulk: false,
     bulkBtnStatusText: "",
     verifiedCells: {}
@@ -86,7 +89,7 @@ String getMatrixCoreControllerJs() {
     return '<i class="fa-regular fa-plug hbu-pwr-ico is-mains" title="Mains powered" aria-label="Mains powered"></i>';
   }
 
-  var DEFAULT_DRAFT_HINT = "Only Room, attributes & preferences with a value will be updated";
+  var DEFAULT_DRAFT_HINT = "Only Room, Default State, attributes & preferences with a value will be updated";
   var inlineNoticeTimer = null;
   var activeInlineNotice = null;
 
@@ -349,7 +352,30 @@ String getMatrixCoreControllerJs() {
     return out;
   }
 
-  function introspectSingleDriverViaHub(sampleDev, catRec, verTag) {
+  function detectDynamicDriverPreferencesInGroovy(srcText) {
+    if (!srcText) return false;
+    var pIdx = srcText.indexOf("preferences");
+    if (pIdx < 0) return false;
+    var snippet = srcText.substring(pIdx, Math.min(srcText.length, pIdx + 6500));
+    if (/(?:\\bif\\s*\\(|\\bswitch\\s*\\(|\\bfor\\s*\\(|\\.each\\s*\\{|\\bconfigParams\\b|\\bgetParam|\\bdeviceModel\\b|\\bgetDataValue\\s*\\()/i.test(snippet)) {
+      return true;
+    }
+    return false;
+  }
+
+  function buildPrefSignatureDigest(prefs) {
+    if (!Array.isArray(prefs) || prefs.length === 0) return "";
+    var items = [];
+    for (var i = 0; i < prefs.length; i++) {
+      var p = prefs[i];
+      if (!p || !p.key) continue;
+      items.push(p.key + ":" + (p.type || "") + ":" + (p.title || "") + ":" + (p.range || "") + ":" + (Array.isArray(p.options) ? p.options.length : 0));
+    }
+    items.sort();
+    return items.join("|");
+  }
+
+  function introspectSingleDriverViaHub(sampleDev, catRec, verTag, codeCacheMap) {
     var fullJsonPromise = fetch("/device/fullJson/" + encodeURIComponent(sampleDev.id), { credentials: "same-origin", cache: "no-store" })
       .then(function(r) { return isHubSessionRespValid(r) ? r.json() : null; })
       .catch(function(err) {
@@ -357,14 +383,21 @@ String getMatrixCoreControllerJs() {
         return null;
       });
 
-    var codePromise = (catRec && catRec.type === "usr" && catRec.id)
-      ? fetch("/driver/ajax/code?id=" + encodeURIComponent(catRec.id), { credentials: "same-origin", cache: "no-store" })
+    var codePromise = Promise.resolve(null);
+    if (catRec && catRec.type === "usr" && catRec.id) {
+      var cidKey = String(catRec.id);
+      if (codeCacheMap && codeCacheMap[cidKey]) {
+        codePromise = codeCacheMap[cidKey];
+      } else {
+        codePromise = fetch("/driver/ajax/code?id=" + encodeURIComponent(catRec.id), { credentials: "same-origin", cache: "no-store" })
           .then(function(r) { return isHubSessionRespValid(r) ? r.json() : null; })
           .catch(function(err) {
             if (typeof console !== "undefined" && console.warn) console.warn("[Hub Bulk Updater] Failed fetching /driver/ajax/code for #" + catRec.id + ":", err && err.message ? err.message : err);
             return null;
-          })
-      : Promise.resolve(null);
+          });
+        if (codeCacheMap) codeCacheMap[cidKey] = codePromise;
+      }
+    }
 
     return Promise.all([fullJsonPromise, codePromise]).then(function(pair) {
       var fj = pair[0];
@@ -426,12 +459,17 @@ String getMatrixCoreControllerJs() {
           }
         }
       }
-      var customSetters = (codeObj && codeObj.source)
-        ? parseCustomDriverSettersFromGroovy(String(codeObj.source), customCmdNames)
+      var srcStr = (codeObj && codeObj.source) ? String(codeObj.source) : "";
+      var customSetters = srcStr
+        ? parseCustomDriverSettersFromGroovy(srcStr, customCmdNames)
         : {};
+      var isDyn = srcStr ? detectDynamicDriverPreferencesInGroovy(srcStr) : false;
+      var devVerNum = (fj.device && fj.device.version !== undefined && fj.device.version !== null) ? String(fj.device.version) : "1";
 
       return {
         version: verTag,
+        deviceVersion: devVerNum,
+        isDynamic: isDyn,
         preferences: prefs,
         customSetters: customSetters
       };
@@ -440,16 +478,26 @@ String getMatrixCoreControllerJs() {
 
   function syncLocalHubDriverSchemas() {
     if (state.isSyncingDrivers || state.devices.length === 0) return Promise.resolve(false);
-    var sampleByDriverKey = {};
+    var sampleByVariantKey = {};
+    var variantsPerDriver = {};
+    var devicesByDriverKey = {};
     for (var i = 0; i < state.devices.length; i++) {
       var d = state.devices[i];
       var dk = d.driverKey || ((d.driverId || "") + ":" + (d.driver || ""));
-      if (dk && !sampleByDriverKey[dk]) sampleByDriverKey[dk] = d;
+      if (!dk) continue;
+      var vk = d.variantKey || (dk + "::std");
+      if (!sampleByVariantKey[vk]) {
+        sampleByVariantKey[vk] = { variantKey: vk, driverKey: dk, sampleDev: d };
+        variantsPerDriver[dk] = (variantsPerDriver[dk] || 0) + 1;
+      }
+      if (!devicesByDriverKey[dk]) devicesByDriverKey[dk] = [];
+      devicesByDriverKey[dk].push(d);
     }
-    var driverKeys = Object.keys(sampleByDriverKey);
-    if (driverKeys.length === 0) return Promise.resolve(false);
+    var variantKeys = Object.keys(sampleByVariantKey);
+    if (variantKeys.length === 0) return Promise.resolve(false);
 
     state.isSyncingDrivers = true;
+    var codeCacheMap = {};
     return fetch("/driver/list/data", { credentials: "same-origin", cache: "no-store" })
       .then(function(r) { return isHubSessionRespValid(r) ? r.json() : []; })
       .catch(function(err) {
@@ -468,13 +516,14 @@ String getMatrixCoreControllerJs() {
         }
 
         var pending = [];
-        for (var k = 0; k < driverKeys.length; k++) {
-          var dk = driverKeys[k];
-          var sampleDev = sampleByDriverKey[dk];
+        for (var k = 0; k < variantKeys.length; k++) {
+          var vk = variantKeys[k];
+          var entry = sampleByVariantKey[vk];
+          var sampleDev = entry.sampleDev;
           var catRec = sampleDev.driverId ? catById[String(sampleDev.driverId)] : null;
-          var verTag = (catRec ? ((catRec.type || "sys") + ":v" + (catRec.version || 1)) : "sys:v1") + ":r2";
-          if (state.syncedDriverVersions && state.syncedDriverVersions[dk] === verTag) continue;
-          pending.push({ driverKey: dk, sampleDev: sampleDev, catRec: catRec, verTag: verTag });
+          var verTag = (catRec ? ((catRec.type || "sys") + ":v" + (catRec.version || 1)) : "sys:v1") + ":r3";
+          if (state.syncedDriverVersions && state.syncedDriverVersions[vk] === verTag) continue;
+          pending.push({ variantKey: vk, driverKey: entry.driverKey, sampleDev: sampleDev, catRec: catRec, verTag: verTag });
         }
 
         if (pending.length === 0) return false;
@@ -482,10 +531,12 @@ String getMatrixCoreControllerJs() {
         if (pill) {
           pill.style.display = "inline-flex";
           var sp = pill.querySelector("span");
-          if (sp) sp.textContent = "Discovering preferences across " + pending.length + " driver(s)...";
+          if (sp) sp.textContent = "Discovering preferences across " + pending.length + " driver variant(s)...";
         }
 
         var discoveredMap = {};
+        var variantDigestMap = {};
+        var dynamicDriverTasks = [];
         var discoveredCnt = 0;
         var nextIdx = 0;
         var workerCnt = Math.min(5, pending.length);
@@ -493,10 +544,27 @@ String getMatrixCoreControllerJs() {
         function runIntrospectWorker() {
           if (nextIdx >= pending.length) return Promise.resolve();
           var task = pending[nextIdx++];
-          return introspectSingleDriverViaHub(task.sampleDev, task.catRec, task.verTag).then(function(res) {
+          return introspectSingleDriverViaHub(task.sampleDev, task.catRec, task.verTag, codeCacheMap).then(function(res) {
             if (res) {
-              discoveredMap[task.driverKey] = res;
+              discoveredMap[task.variantKey] = res;
+              if (!discoveredMap[task.driverKey] && (!state.syncedDriverVersions || state.syncedDriverVersions[task.driverKey] !== task.verTag)) {
+                discoveredMap[task.driverKey] = res;
+              }
+              variantDigestMap[task.variantKey] = buildPrefSignatureDigest(res.preferences);
               discoveredCnt++;
+              if (res.isDynamic || (variantsPerDriver[task.driverKey] || 0) > 1) {
+                var peers = devicesByDriverKey[task.driverKey] || [];
+                for (var pi = 0; pi < peers.length; pi++) {
+                  var pd = peers[pi];
+                  var pVk = pd.variantKey || (task.driverKey + "::std");
+                  if (pVk !== task.variantKey || pd.id === task.sampleDev.id) continue;
+                  var devSyncKey = "dev:" + pd.id;
+                  if (state.syncedDriverVersions && state.syncedDriverVersions[devSyncKey] === task.verTag) continue;
+                  if (dynamicDriverTasks.length < 50) {
+                    dynamicDriverTasks.push({ devSyncKey: devSyncKey, variantKey: pVk, sampleDev: pd, catRec: task.catRec, verTag: task.verTag });
+                  }
+                }
+              }
             }
           }).then(runIntrospectWorker);
         }
@@ -504,6 +572,31 @@ String getMatrixCoreControllerJs() {
           workers.push(runIntrospectWorker());
         }
         return Promise.all(workers).then(function() {
+          if (dynamicDriverTasks.length === 0) return null;
+          var dIdx = 0;
+          var dWorkers = [];
+          var dWorkerCnt = Math.min(4, dynamicDriverTasks.length);
+          function runDynDevWorker() {
+            if (dIdx >= dynamicDriverTasks.length) return Promise.resolve();
+            var dt = dynamicDriverTasks[dIdx++];
+            return introspectSingleDriverViaHub(dt.sampleDev, dt.catRec, dt.verTag, codeCacheMap).then(function(dRes) {
+              if (dRes) {
+                var dSig = buildPrefSignatureDigest(dRes.preferences);
+                if (dSig !== variantDigestMap[dt.variantKey]) {
+                  discoveredMap[dt.devSyncKey] = {
+                    version: dt.verTag,
+                    isDynamic: true,
+                    preferences: dRes.preferences,
+                    customSetters: {}
+                  };
+                  discoveredCnt++;
+                }
+              }
+            }).then(runDynDevWorker);
+          }
+          for (var dw = 0; dw < dWorkerCnt; dw++) dWorkers.push(runDynDevWorker());
+          return Promise.all(dWorkers);
+        }).then(function() {
           if (discoveredCnt === 0) return false;
           return apiPost("/api/drivers/syncSchemas", { schemas: discoveredMap }).then(function() {
             return reloadBootstrapData(false);
@@ -541,6 +634,7 @@ String getMatrixCoreControllerJs() {
   function getSortValueForRow(d, sortCol) {
     if (!sortCol || sortCol === "id:device") return d.displayName || "";
     if (sortCol === "id:room") return d.room || "Unassigned";
+    if (sortCol === "id:defaultState") return d.defaultCurrentState || "";
     if (sortCol === "id:driver") return d.driver || "";
     if (sortCol === "id:protocol") return d.protocol || "";
     if (sortCol.indexOf("attr:") === 0) {
@@ -591,8 +685,11 @@ String getMatrixCoreControllerJs() {
     var rCol = state.roSortCol || "device";
     var rDir = state.roSortDir === -1 ? -1 : 1;
     out.sort(function(a, b) {
-      var va = rCol === "room" ? (a.room || "Unassigned") : (rCol === "driver" ? (a.driver || "") : (rCol === "protocol" ? (a.protocol || "") : (a.displayName || "")));
-      var vb = rCol === "room" ? (b.room || "Unassigned") : (rCol === "driver" ? (b.driver || "") : (rCol === "protocol" ? (b.protocol || "") : (b.displayName || "")));
+      var va = rCol === "room" ? (a.room || "Unassigned") : (rCol === "defaultState" ? (a.defaultCurrentState || "") : (rCol === "driver" ? (a.driver || "") : (rCol === "protocol" ? (a.protocol || "") : (a.displayName || ""))));
+      var vb = rCol === "room" ? (b.room || "Unassigned") : (rCol === "defaultState" ? (b.defaultCurrentState || "") : (rCol === "driver" ? (b.driver || "") : (rCol === "protocol" ? (b.protocol || "") : (b.displayName || ""))));
+      if (!va && !vb) return byAlpha(a.displayName, b.displayName);
+      if (!va) return 1;
+      if (!vb) return -1;
       var cmp = byAlpha(va, vb) * rDir;
       return cmp !== 0 ? cmp : byAlpha(a.displayName, b.displayName);
     });
@@ -614,7 +711,7 @@ String getMatrixCoreControllerJs() {
 
   function hasAnyMetaFilter() {
     var f = state.filters || {};
-    return Boolean(f.search || f.selectedOnly || f.category || f.room || f.capability || f.driver || f.protocol);
+    return Boolean(f.search || f.selectedOnly || f.category || f.room || f.defaultState || f.capability || f.driver || f.protocol);
   }
 
   function hasAnyActiveFilter() {
@@ -631,17 +728,25 @@ String getMatrixCoreControllerJs() {
     var q = (state.filters.search || "").trim().toLowerCase();
     var cat = state.filters.category || "";
     var rm = state.filters.room || "";
+    var defSt = state.filters.defaultState || "";
     var cap = state.filters.capability || "";
     var drv = state.filters.driver || "";
     var proto = state.filters.protocol || "";
+    var fvNow = state.filters.fieldView || "attrs";
     if (state.filters.selectedOnly && !state.selectedIds[d.id]) return false;
     if (cat && !matchesCategory(d, cat)) return false;
     if (rm && (d.room || "Unassigned") !== rm) return false;
+    if (defSt && fvNow === "rooms") {
+      var curDs = String(d.defaultCurrentState || "").trim();
+      if (defSt === "__UNSET__" && curDs !== "") return false;
+      if (defSt === "__SET__" && curDs === "") return false;
+      if (defSt !== "__UNSET__" && defSt !== "__SET__" && curDs.toLowerCase() !== defSt.toLowerCase()) return false;
+    }
     if (drv && d.driver !== drv) return false;
     if (proto && d.protocol !== proto) return false;
     if (cap && (!d.capabilities || d.capabilities.indexOf(cap) < 0)) return false;
     if (q) {
-      var hay = (d.displayName + " " + (d.label || "") + " " + (d.name || "") + " " + (d.room || "Unassigned") + " " + d.driver + " " + d.protocol + " " + (d.powerSource || "")).toLowerCase();
+      var hay = (d.displayName + " " + (d.label || "") + " " + (d.name || "") + " " + (d.room || "Unassigned") + " " + (d.defaultCurrentState || "") + " " + d.driver + " " + d.protocol + " " + (d.powerSource || "")).toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -825,6 +930,7 @@ String getMatrixCoreControllerJs() {
 
   function hasBulkDraftForColumn(kind, key) {
     if (kind === "room") return Boolean(state.bulkDraft && !isEmptyVal(state.bulkDraft.room));
+    if (kind === "defaultState") return Boolean(state.bulkDraft && !isEmptyVal(state.bulkDraft.defaultState));
     var bucket = kind === "attr" ? state.bulkDraft.attributes : state.bulkDraft.preferences;
     return Boolean(bucket && Object.prototype.hasOwnProperty.call(bucket, key) && !isEmptyVal(bucket[key]));
   }
@@ -833,10 +939,12 @@ String getMatrixCoreControllerJs() {
     var fv = (state.filters && state.filters.fieldView) || "attrs";
     var includeAttrs = (fv === "attrs" || fv === "both");
     var includePrefs = (fv === "prefs" || fv === "both");
+    var includeDefState = (fv === "rooms");
     var roomVal = (state.bulkDraft && !isEmptyVal(state.bulkDraft.room)) ? String(state.bulkDraft.room).trim() : "";
+    var defStateVal = (includeDefState && state.bulkDraft && !isEmptyVal(state.bulkDraft.defaultState)) ? String(state.bulkDraft.defaultState).trim() : "";
     var attrs = {};
     var prefs = {};
-    var count = roomVal ? 1 : 0;
+    var count = (roomVal ? 1 : 0) + (defStateVal ? 1 : 0);
     if (includeAttrs) {
       var srcA = (state.bulkDraft && state.bulkDraft.attributes) || {};
       for (var ak in srcA) {
@@ -855,7 +963,7 @@ String getMatrixCoreControllerJs() {
         }
       }
     }
-    return { room: roomVal, attributes: attrs, preferences: prefs, count: count };
+    return { room: roomVal, defaultState: defStateVal, attributes: attrs, preferences: prefs, count: count };
   }
 ''' + "\n" + '''
   function ensurePrefOptionLabelMap(pMeta) {
@@ -957,12 +1065,18 @@ String getMatrixCoreControllerJs() {
     var collapseOutliers = basisLen > 5;
     var rareNames = [];
 
-    var idCols = [
-      { kind: "id", key: "room", label: "Room" },
-      { kind: "id", key: "driver", label: "Driver" }
-    ];
-
     var fv = (state.filters && state.filters.fieldView) || "attrs";
+    var idCols = (fv === "rooms")
+      ? [
+          { kind: "id", key: "room", label: "Room" },
+          { kind: "id", key: "defaultState", label: "Default State" },
+          { kind: "id", key: "driver", label: "Driver" }
+        ]
+      : [
+          { kind: "id", key: "room", label: "Room" },
+          { kind: "id", key: "driver", label: "Driver" }
+        ];
+
     var includeAttrs = (fv === "attrs" || fv === "both");
     var includePrefs = (fv === "prefs" || fv === "both");
 
@@ -993,7 +1107,7 @@ String getMatrixCoreControllerJs() {
         if (basisLen > 0 && pStats.supportedCount === 0 && !hasPKeep) continue;
         var isPRare = collapseOutliers && pStats.supportedCount <= 1 && !hasPKeep;
         if (isPRare) {
-          rareNames.push(pc.key);
+          rareNames.push(pc.label || pc.key);
           if (!state.showRareColumns) continue;
         }
         prefCols.push({ meta: pc, stats: pStats, isRare: isPRare });
@@ -1003,9 +1117,21 @@ String getMatrixCoreControllerJs() {
     return { idCols: idCols, attrCols: attrCols, prefCols: prefCols, rareCount: rareNames.length, rareNames: rareNames };
   }
 
+  function getPrefColDisplayLabel(prefColKey) {
+    var pCols = (state.schema && Array.isArray(state.schema.preferenceColumns)) ? state.schema.preferenceColumns : [];
+    for (var i = 0; i < pCols.length; i++) {
+      if (pCols[i] && pCols[i].key === prefColKey) return pCols[i].label || pCols[i].key;
+    }
+    return prefColKey;
+  }
+
   function setBulkDraftField(kind, key, rawVal) {
     if (kind === "room") {
       state.bulkDraft.room = isEmptyVal(rawVal) ? "" : String(rawVal).trim();
+      return;
+    }
+    if (kind === "defaultState") {
+      state.bulkDraft.defaultState = isEmptyVal(rawVal) ? "" : String(rawVal).trim();
       return;
     }
     var bucket = kind === "attr" ? state.bulkDraft.attributes : state.bulkDraft.preferences;
@@ -1017,7 +1143,7 @@ String getMatrixCoreControllerJs() {
   }
 
   function clearBulkDraft() {
-    state.bulkDraft = { room: "", attributes: {}, preferences: {} };
+    state.bulkDraft = { room: "", defaultState: "", attributes: {}, preferences: {} };
     renderMatrix();
   }
 
@@ -1029,7 +1155,9 @@ String getMatrixCoreControllerJs() {
     if (fv === "rooms") {
       var rmVal = dev.room || "Unassigned";
       setBulkDraftField("room", "room", rmVal);
-      showInlineNotice("Copied Room = " + rmVal + " from '" + dev.displayName + "'.", false);
+      var dsVal = String(dev.defaultCurrentState || "").trim();
+      if (dsVal) setBulkDraftField("defaultState", "defaultState", dsVal);
+      showInlineNotice("Copied Room = " + rmVal + (dsVal ? (", Default State = " + dsVal) : "") + " from '" + dev.displayName + "'.", false);
       renderMatrix();
       return;
     }
@@ -1060,7 +1188,7 @@ String getMatrixCoreControllerJs() {
       }
     }
 
-    state.bulkDraft = { room: state.bulkDraft.room || "", attributes: nextAttrs, preferences: nextPrefs };
+    state.bulkDraft = { room: state.bulkDraft.room || "", defaultState: state.bulkDraft.defaultState || "", attributes: nextAttrs, preferences: nextPrefs };
     if (copiedCount > 0) {
       showInlineNotice("Copied " + copiedCount + " value(s) from '" + dev.displayName + "'.", false);
     } else {
@@ -1074,16 +1202,23 @@ String getMatrixCoreControllerJs() {
     var dev = state.deviceById[devId];
     if (!dev) return;
     var val = null;
+    var dispKey = key;
     if (kind === "room") {
       val = dev.room || "Unassigned";
+      dispKey = "Room";
+    } else if (kind === "defaultState") {
+      var curDs = String(dev.defaultCurrentState || "").trim();
+      val = curDs ? curDs : "__CLEAR__";
+      dispKey = "Default State";
     } else if (kind === "attr" && dev.attributes && dev.attributes[key] && dev.attributes[key].writable) {
       val = dev.attributes[key].value;
     } else if (kind === "pref" && dev.preferences && dev.preferences[key]) {
       val = dev.preferences[key].value;
+      dispKey = getPrefColDisplayLabel(key);
     }
     if (isEmptyVal(val)) return;
     setBulkDraftField(kind, key, String(val));
-    showInlineNotice("Copied " + key + " = " + val + ".", false);
+    showInlineNotice("Copied " + dispKey + " = " + (val === "__CLEAR__" ? "Unset" : val) + ".", false);
     renderMatrix();
   }
 ''' + "\n" + '''
@@ -1124,6 +1259,7 @@ String getMatrixCoreControllerJs() {
     var isBoolPref = (kind === "pref" && (colMeta.type === "bool" || colMeta.type === "boolean"));
     var isEnumPref = (kind === "pref" && Array.isArray(colMeta.options) && colMeta.options.length > 0);
 
+    var fLabel = colMeta.label || colMeta.key;
     if (isEnumAttr || isBoolPref || isEnumPref) {
       var opts = '<option value="">All</option>';
       if (isEnumAttr) {
@@ -1146,10 +1282,10 @@ String getMatrixCoreControllerJs() {
       }
       opts += '<option value="__sup__"' + (curVal === "__sup__" ? " selected" : "") + ">Has Value</option>";
       opts += '<option value="__na__"' + (curVal === "__na__" ? " selected" : "") + ">n/a only</option>";
-      return '<select class="rc-pv-select rc-pv-select-bulk' + filledCls + '" data-col-flt-sel="' + esc(tok) + '" aria-label="Filter ' + esc(colMeta.key) + '">' + opts + "</select>";
+      return '<select class="rc-pv-select rc-pv-select-bulk' + filledCls + '" data-col-flt-sel="' + esc(tok) + '" aria-label="Filter ' + esc(fLabel) + '">' + opts + "</select>";
     }
 
-    return '<input type="text" class="hbu-bulk-in hbu-hdr-col-in' + filledCls + '" data-col-flt-in="' + esc(tok) + '" placeholder="All" value="' + esc(curVal) + '" title="Filter ' + esc(colMeta.key) + ': value, >50, >=80, <3000, !=0, * (has value), or n/a" aria-label="Filter ' + esc(colMeta.key) + '">';
+    return '<input type="text" class="hbu-bulk-in hbu-hdr-col-in' + filledCls + '" data-col-flt-in="' + esc(tok) + '" placeholder="All" value="' + esc(curVal) + '" title="Filter ' + esc(fLabel) + ': value, >50, >=80, <3000, !=0, * (has value), or n/a" aria-label="Filter ' + esc(fLabel) + '">';
   }
 ''' + "\n" + '''
   function renderReadOnlyDevicesList() {
@@ -1165,6 +1301,7 @@ String getMatrixCoreControllerJs() {
     var roCols = [
       { key: "device", label: "Device" },
       { key: "room", label: "Room" },
+      { key: "defaultState", label: "Default State" },
       { key: "driver", label: "Driver" },
       { key: "protocol", label: "Protocol" }
     ];
@@ -1180,8 +1317,13 @@ String getMatrixCoreControllerJs() {
       var rName = d.room || "Unassigned";
       var unCls = (rName === "Unassigned") ? " is-unassigned" : "";
       var roomBadge = '<span class="rc-meta-pill rc-meta-room' + unCls + '"><i class="fa-regular fa-bed-front"></i><span>' + esc(rName) + "</span></span>";
+      var dsName = String(d.defaultCurrentState || "").trim();
+      var dsBadge = dsName
+        ? ('<span class="rc-meta-pill"><span>' + esc(dsName) + "</span></span>")
+        : '<span class="rc-meta-pill rc-meta-room is-unassigned"><span>Unset</span></span>';
       html += '<tr><td><span class="hbu-dev-title-wrap">' + renderPowerIconHtml(d) + '<span class="font-medium text-900">' + esc(d.displayName) + "</span></span></td>" +
         "<td>" + roomBadge + "</td>" +
+        "<td>" + dsBadge + "</td>" +
         "<td>" + esc(d.driver || "") + "</td>" +
         '<td><span class="rc-meta-pill">' + esc(d.protocol || "") + "</span></td></tr>";
     }
@@ -1357,7 +1499,85 @@ String getMatrixCoreControllerJs() {
     return opts;
   }
 
-  function renderBulkControlHtml(kind, colMeta) {
+  function getDeviceSupportedStateAttrs(d) {
+    if (!d) return [];
+    var seen = {};
+    var out = [];
+    function addAttr(rawA) {
+      var a = String(rawA || "").trim();
+      if (!a || /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(a) === false) return;
+      if (/(token|password|secret|apikey|api_key|credential|authkey)/i.test(a)) return;
+      var low = a.toLowerCase();
+      if (low === "checkinterval" || low === "hubaccesstoken" || low === "mobiledeviceid") return;
+      if (!seen[low]) { seen[low] = a; out.push(a); }
+    }
+    if (Array.isArray(d.stateAttrs)) { for (var i = 0; i < d.stateAttrs.length; i++) addAttr(d.stateAttrs[i]); }
+    if (Array.isArray(d.extraStateAttrs)) { for (var j = 0; j < d.extraStateAttrs.length; j++) addAttr(d.extraStateAttrs[j]); }
+    if (d.attributes && typeof d.attributes === "object") {
+      for (var ak in d.attributes) { if (Object.prototype.hasOwnProperty.call(d.attributes, ak)) addAttr(ak); }
+    }
+    var hubAttrs = (state.hubDeviceAttrs && Array.isArray(state.hubDeviceAttrs[d.id])) ? state.hubDeviceAttrs[d.id] : [];
+    for (var h = 0; h < hubAttrs.length; h++) addAttr(hubAttrs[h]);
+    if (d.defaultCurrentState) addAttr(d.defaultCurrentState);
+    out.sort(byAlpha);
+    return out;
+  }
+
+  function getDefaultStateFilterOptions() {
+    var seen = {};
+    var names = [];
+    for (var i = 0; i < state.devices.length; i++) {
+      var ds = String(state.devices[i].defaultCurrentState || "").trim();
+      if (ds && !seen[ds.toLowerCase()]) {
+        seen[ds.toLowerCase()] = true;
+        names.push(ds);
+      }
+    }
+    names.sort(byAlpha);
+    var opts = [
+      { value: "__SET__", label: "Has Value" },
+      { value: "__UNSET__", label: "No Default State" }
+    ];
+    for (var j = 0; j < names.length; j++) {
+      opts.push({ value: names[j], label: names[j] });
+    }
+    opts.sort(function(a, b) { return byAlpha(a.label, b.label); });
+    return opts;
+  }
+
+  function getBulkDefaultStateOptions(basisRows) {
+    var rows = Array.isArray(basisRows) ? basisRows : [];
+    var total = rows.length;
+    var counts = {};
+    var canonName = {};
+    for (var i = 0; i < rows.length; i++) {
+      var attrs = getDeviceSupportedStateAttrs(rows[i]);
+      for (var j = 0; j < attrs.length; j++) {
+        var an = attrs[j];
+        var low = an.toLowerCase();
+        if (!canonName[low]) canonName[low] = an;
+        counts[low] = (counts[low] || 0) + 1;
+      }
+    }
+    var curDraft = (state.bulkDraft && state.bulkDraft.defaultState) ? String(state.bulkDraft.defaultState).trim() : "";
+    if (curDraft && curDraft !== "__CLEAR__" && !canonName[curDraft.toLowerCase()]) {
+      canonName[curDraft.toLowerCase()] = curDraft;
+      counts[curDraft.toLowerCase()] = 0;
+    }
+    var keys = Object.keys(canonName);
+    keys.sort(function(a, b) { return byAlpha(canonName[a], canonName[b]); });
+    var out = [];
+    for (var k = 0; k < keys.length; k++) {
+      var lk = keys[k];
+      var nm = canonName[lk];
+      var cnt = counts[lk] || 0;
+      var lbl = (total > 1 && cnt > 0 && cnt < total) ? (nm + " (" + cnt + "/" + total + ")") : nm;
+      out.push({ value: nm, label: lbl });
+    }
+    return out;
+  }
+
+  function renderBulkControlHtml(kind, colMeta, basisRows) {
     var key = colMeta.key;
     if (kind === "room") {
       var curRm = (state.bulkDraft && state.bulkDraft.room) ? String(state.bulkDraft.room).trim() : "";
@@ -1371,6 +1591,19 @@ String getMatrixCoreControllerJs() {
         rmOpts += '<option value="' + esc(rn) + '"' + (curRm === rn ? " selected" : "") + ">" + esc(rn) + "</option>";
       }
       return '<select class="hbu-bulk-sel rc-pv-select rc-pv-select-cell' + rmFilledCls + '" data-bulk-kind="room" data-bulk-key="room" aria-label="Bulk Room assignment"' + rmDis + ">" + rmOpts + "</select>";
+    }
+    if (kind === "defaultState") {
+      var curDs = (state.bulkDraft && state.bulkDraft.defaultState) ? String(state.bulkDraft.defaultState).trim() : "";
+      var dsFilledCls = curDs ? " is-filled" : "";
+      var dsDis = state.isUpdatingBulk ? " disabled" : "";
+      var dsOpts = '<option value="">&mdash;</option>';
+      dsOpts += '<option value="__CLEAR__"' + (curDs === "__CLEAR__" ? " selected" : "") + '>Clear (Unset)</option>';
+      var candList = getBulkDefaultStateOptions(basisRows);
+      for (var di = 0; di < candList.length; di++) {
+        var co = candList[di];
+        dsOpts += '<option value="' + esc(co.value) + '"' + (curDs === co.value ? " selected" : "") + ">" + esc(co.label) + "</option>";
+      }
+      return '<select class="hbu-bulk-sel rc-pv-select rc-pv-select-cell' + dsFilledCls + '" data-bulk-kind="defaultState" data-bulk-key="defaultState" aria-label="Bulk Default Current State"' + dsDis + ">" + dsOpts + "</select>";
     }
     var bucket = (kind === "attr") ? state.bulkDraft.attributes : state.bulkDraft.preferences;
     var curVal = (bucket && Object.prototype.hasOwnProperty.call(bucket, key) && bucket[key] !== null && bucket[key] !== undefined) ? String(bucket[key]) : "";
@@ -1558,8 +1791,8 @@ String getMatrixCoreControllerJs() {
     if (hiddenBtn) {
       if (visible.length > 0 && hasAnyMetaFilter() && hiddenMatchCnt > 0) {
         hiddenBtn.style.display = "inline-flex";
-        hiddenBtn.textContent = "+" + hiddenMatchCnt + " matching device" + (hiddenMatchCnt === 1 ? "" : "s") + " in Rooms & Commands";
-        hiddenBtn.title = "Switch to Rooms & Commands (All Devices) view to also show " + hiddenMatchCnt + " matching device" + (hiddenMatchCnt === 1 ? "" : "s") + " without editable attributes/preferences";
+        hiddenBtn.textContent = "+" + hiddenMatchCnt + " matching device" + (hiddenMatchCnt === 1 ? "" : "s") + " in Rooms & Default State";
+        hiddenBtn.title = "Switch to Rooms, Default State & Commands view to also show " + hiddenMatchCnt + " matching device" + (hiddenMatchCnt === 1 ? "" : "s") + " without editable attributes/preferences";
       } else {
         hiddenBtn.style.display = "none";
       }
@@ -1642,8 +1875,10 @@ String getMatrixCoreControllerJs() {
       var pSortCls = state.sortCol === pTok ? " is-sorted p-highlight" : "";
       var pSubCls = pStats.distinctCount > 1 ? "is-mixed" : (pStats.distinctCount === 1 ? "is-uniform" : "");
       var pSubTip = pStats.distinctCount === 1 ? "All selected devices currently share this setting" : (pStats.distinctCount > 1 ? "Selected devices currently have different settings" : "");
-      var pTitleDesc = (pMeta.title && pMeta.title !== pMeta.key) ? (pMeta.title + " [" + pMeta.key + "]") : pMeta.key;
-      theadHtml += '<th class="hbu-th-pref rc-sortable-th p-sortable-column' + pSortCls + '" data-sort-col="' + esc(pTok) + '"' + getAriaSortAttr(pTok) + ' title="Driver Preference: ' + esc(pTitleDesc + " (" + pMeta.type + ") — Click to sort") + '"><div class="hbu-col-title rc-th-inner"><span>' + esc(pMeta.key) + '</span><span class="rc-meta-pill">' + esc(pMeta.type) + "</span>" + renderSortIconHtml(pTok) + '</div><div class="hbu-col-sub ' + pSubCls + '"' + (pSubTip ? (' title="' + esc(pSubTip) + '"') : "") + ">" + esc(pStats.summary) + "</div></th>";
+      var pDispLbl = pMeta.label || pMeta.key;
+      var pKeyBracket = (Array.isArray(pMeta.nativeKeys) && pMeta.nativeKeys.length > 0) ? pMeta.nativeKeys.join(", ") : pMeta.key;
+      var pTitleDesc = (pMeta.title && pMeta.title !== pKeyBracket) ? (pMeta.title + " [" + pKeyBracket + "]") : pKeyBracket;
+      theadHtml += '<th class="hbu-th-pref rc-sortable-th p-sortable-column' + pSortCls + '" data-sort-col="' + esc(pTok) + '"' + getAriaSortAttr(pTok) + ' title="Driver Preference: ' + esc(pTitleDesc + " (" + pMeta.type + ") — Click to sort") + '"><div class="hbu-col-title rc-th-inner"><span>' + esc(pDispLbl) + '</span><span class="rc-meta-pill">' + esc(pMeta.type) + "</span>" + renderSortIconHtml(pTok) + '</div><div class="hbu-col-sub ' + pSubCls + '"' + (pSubTip ? (' title="' + esc(pSubTip) + '"') : "") + ">" + esc(pStats.summary) + "</div></th>";
     }
     theadHtml += "</tr>";
 
@@ -1664,6 +1899,10 @@ String getMatrixCoreControllerJs() {
       if (cols.idCols[fic].key === "room") {
         fltRowHtml += '<th><div class="hbu-hdr-flt-group">' +
           renderHeaderMetaSelectHtml("room", "All Rooms", getRoomFilterOptions(), state.filters.room, "Filter by Room") +
+          "</div></th>";
+      } else if (cols.idCols[fic].key === "defaultState") {
+        fltRowHtml += '<th><div class="hbu-hdr-flt-group">' +
+          renderHeaderMetaSelectHtml("defaultState", "All States", getDefaultStateFilterOptions(), state.filters.defaultState, "Filter by Default Current State") +
           "</div></th>";
       } else if (cols.idCols[fic].key === "driver") {
         fltRowHtml += '<th><div class="hbu-hdr-flt-group">' +
@@ -1707,7 +1946,7 @@ String getMatrixCoreControllerJs() {
         var viewNameHint = (fv === "prefs") ? "driver preferences" : ((fv === "both") ? "editable attributes or driver preferences" : "editable attributes");
         tbodyHtml = '<tr><td colspan="' + totalColCount + '" class="p-4 text-center text-600 text-sm"><div class="flex flex-column align-items-center justify-content-center gap-2">' +
           "<div>No devices with " + viewNameHint + " match the active filters, while <strong>" + hiddenMatchCnt + " hub device" + (hiddenMatchCnt === 1 ? "" : "s") + "</strong> match across all devices.</div>" +
-          '<button type="button" class="p-button p-component p-button-primary p-button-rounded rc-sensor-mini-btn white-space-nowrap" data-switch-field-view="rooms"><span class="p-button-icon p-button-icon-left fa-regular fa-bed-front"></span><span class="p-button-label">Show ' + hiddenMatchCnt + ' in Rooms &amp; Commands (All Devices)</span></button>' +
+          '<button type="button" class="p-button p-component p-button-primary p-button-rounded rc-sensor-mini-btn white-space-nowrap" data-switch-field-view="rooms"><span class="p-button-icon p-button-icon-left fa-regular fa-bed-front"></span><span class="p-button-label">Show ' + hiddenMatchCnt + ' in Rooms, Default State &amp; Commands</span></button>' +
           "</div></td></tr>";
       } else {
         tbodyHtml = '<tr><td colspan="' + totalColCount + '" class="p-4 text-center text-600 text-sm">No devices match the active header filters. Adjust any column filter above or click <strong>Reset</strong> in the Device Matrix header.</td></tr>';
@@ -1731,6 +1970,14 @@ String getMatrixCoreControllerJs() {
           var isRmVer = Boolean(state.verifiedCells[d.id + ":room:room"]);
           var rmTdCls = "is-copyable" + (isRmVer ? " is-verified" : "");
           tbodyHtml += '<td class="' + rmTdCls + '" data-copy-cell-dev="' + esc(d.id) + '" data-copy-cell-kind="room" data-copy-cell-key="room" title="Click to copy Room = ' + esc(rName) + ' to Bulk Update"><div class="hbu-cell-wrap">' + roomBadge + (isRmVer ? '<i class="fa-regular fa-check text-xs" aria-hidden="true"></i>' : "") + "</div></td>";
+        } else if (idKey === "defaultState") {
+          var dsCur = String(d.defaultCurrentState || "").trim();
+          var isDsVer = Boolean(state.verifiedCells[d.id + ":defaultState:defaultState"]);
+          var dsTdCls = "is-copyable" + (isDsVer ? " is-verified" : "");
+          var dsBadgeHtml = dsCur
+            ? ('<span class="rc-meta-pill"><span>' + esc(dsCur) + "</span></span>")
+            : '<span class="rc-meta-pill rc-meta-room is-unassigned"><span>Unset</span></span>';
+          tbodyHtml += '<td class="' + dsTdCls + '" data-copy-cell-dev="' + esc(d.id) + '" data-copy-cell-kind="defaultState" data-copy-cell-key="defaultState" title="Click to copy Default State = ' + esc(dsCur || "Unset") + ' to Bulk Update"><div class="hbu-cell-wrap">' + dsBadgeHtml + (isDsVer ? '<i class="fa-regular fa-check text-xs" aria-hidden="true"></i>' : "") + "</div></td>";
         } else if (idKey === "driver") {
           tbodyHtml += '<td class="is-copyable" data-copy-dev="' + esc(d.id) + '" title="Click to copy all values from ' + esc(d.displayName) + " (" + esc(d.driver || "") + ') to Review & Bulk Update">' + esc(d.driver || "") + "</td>";
         } else {
@@ -1770,8 +2017,9 @@ String getMatrixCoreControllerJs() {
         var dispValHint = (hasPVal && pOptMap && Object.prototype.hasOwnProperty.call(pOptMap, String(pRec.value)))
           ? (pOptMap[String(pRec.value)] + " (" + pRec.value + ")")
           : String(pRec ? pRec.value : "");
+        var pDispName = pColMeta.label || pKey;
         var pCopyAttrs = hasPVal
-          ? ' data-copy-cell-dev="' + esc(d.id) + '" data-copy-cell-kind="pref" data-copy-cell-key="' + esc(pKey) + '" title="Click to copy ' + esc(pKey + " = " + dispValHint) + ' to Bulk Update"'
+          ? ' data-copy-cell-dev="' + esc(d.id) + '" data-copy-cell-kind="pref" data-copy-cell-key="' + esc(pKey) + '" title="Click to copy ' + esc(pDispName + " = " + dispValHint) + ' to Bulk Update"'
           : "";
         var pInner = '<div class="hbu-cell-wrap"><span>' + formatDisplayVal(pRec.value, "", pRec.type === "bool", pOptMap) + "</span>" + (isPrefVer ? '<i class="fa-regular fa-check text-xs" aria-hidden="true"></i>' : "") + "</div>";
         tbodyHtml += '<td class="' + pTdCls.join(" ") + '"' + pCopyAttrs + ">" + pInner + "</td>";
@@ -1795,13 +2043,16 @@ String getMatrixCoreControllerJs() {
       '<span id="bulkUpdateBtnLabel" class="p-button-label">' + esc(btnLbl) + "</span></button></span>" +
       '<button type="button" id="clearBulkDraftBtn" class="rc-inline-link-btn text-sm"' + clrStyle + ' title="Clear all values in bottom update row">Clear</button>' +
       "</div></td>";
+    var bulkBasisRows = selectedVisible.length > 0 ? selectedVisible : visible;
     for (var fIdIdx = 0; fIdIdx < cols.idCols.length; fIdIdx++) {
       var fIdKey = cols.idCols[fIdIdx].key;
       if (fIdKey === "room") {
-        tfootHtml += '<td class="hbu-foot-room">' + renderBulkControlHtml("room", { key: "room" }) + "</td>";
+        tfootHtml += '<td class="hbu-foot-room">' + renderBulkControlHtml("room", { key: "room" }, bulkBasisRows) + "</td>";
+      } else if (fIdKey === "defaultState") {
+        tfootHtml += '<td class="hbu-foot-room">' + renderBulkControlHtml("defaultState", { key: "defaultState" }, bulkBasisRows) + "</td>";
       } else if (fIdKey === "driver") {
         var remSpan = Math.max(1, cols.idCols.length - fIdIdx);
-        tfootHtml += '<td colspan="' + remSpan + '" class="text-sm text-600" id="bulkDraftSummaryCell" style="white-space:normal;min-width:170px;line-height:1.25;">Only Room, attributes &amp; preferences with a value will be updated</td>';
+        tfootHtml += '<td colspan="' + remSpan + '" class="text-sm text-600" id="bulkDraftSummaryCell" style="white-space:normal;min-width:170px;line-height:1.25;">Only Room, Default State, attributes &amp; preferences with a value will be updated</td>';
         break;
       } else {
         tfootHtml += "<td></td>";

@@ -141,15 +141,40 @@ Map detectDevicePowerInfo(def dev, List<String> capabilities, Map<String, Map> s
     return [powerSource: "mains", batteryPct: null]
 }
 
+String computeDeviceVariantKey(def dev, String driverKey) {
+    if (!driverKey) return ""
+    List<String> parts = []
+    try {
+        Map dMap = dev?.getData()
+        if (dMap instanceof Map && !dMap.isEmpty()) {
+            for (String dk : ["manufacturer", "model", "deviceType", "deviceId", "firmwareMT", "application", "softwareBuild", "firmwareVersion", "inClusters", "endpointId"]) {
+                def rawV = dMap.get(dk)
+                if (rawV != null) {
+                    String sv = rawV.toString().trim()
+                    if (sv) parts.add("${dk}=${sv}")
+                }
+            }
+        }
+    } catch (Exception ignored) {}
+    String sig = parts.isEmpty() ? "std" : Integer.toUnsignedString(parts.join("|").hashCode(), 16)
+    return "${driverKey}::${sig}"
+}
+
 Set<String> collectActiveDriverKeys() {
     Set<String> keys = new HashSet<String>()
     for (def dev : getAuthorizedDeviceList()) {
         if (dev == null) continue
+        String idStr = dev.id?.toString()?.trim() ?: ""
         String drvIdPart = ""
         String driverName = ""
         try { drvIdPart = (dev.getDriverId() ?: "").toString() } catch (Exception ignored) {}
         try { driverName = (dev.getTypeName() ?: "").toString().trim() } catch (Exception ignored) {}
-        if (drvIdPart || driverName) keys.add("${drvIdPart}:${driverName}".toString())
+        if (drvIdPart || driverName) {
+            String dKey = "${drvIdPart}:${driverName}".toString()
+            keys.add(dKey)
+            keys.add(computeDeviceVariantKey(dev, dKey))
+        }
+        if (idStr) keys.add("dev:${idStr}".toString())
     }
     return keys
 }
@@ -179,13 +204,34 @@ Map getDiscoveredSchemaForDriver(String driverKey) {
     return (entry instanceof Map) ? (Map) entry : null
 }
 
+Map getDiscoveredSchemaForDevice(String devId, String variantKey, String driverKey) {
+    if (!(state?.discoveredDriverSchemas instanceof Map)) return null
+    Map store = (Map) state.discoveredDriverSchemas
+    if (devId) {
+        def devEntry = store.get("dev:${devId}".toString())
+        if (devEntry instanceof Map) return (Map) devEntry
+    }
+    if (variantKey) {
+        def varEntry = store.get(variantKey)
+        if (varEntry instanceof Map) return (Map) varEntry
+    }
+    if (driverKey) {
+        def drvEntry = store.get(driverKey)
+        if (drvEntry instanceof Map) return (Map) drvEntry
+    }
+    return null
+}
+
 String lookupDiscoveredDriverPrefType(def dev, String prefKey) {
     if (dev == null || !prefKey) return ""
+    String idStr = dev.id?.toString()?.trim() ?: ""
     String drvIdPart = ""
     String driverName = ""
     try { drvIdPart = (dev.getDriverId() ?: "").toString() } catch (Exception ignored) {}
     try { driverName = (dev.getTypeName() ?: "").toString().trim() } catch (Exception ignored) {}
-    Map schema = getDiscoveredSchemaForDriver("${drvIdPart}:${driverName}")
+    String dKey = "${drvIdPart}:${driverName}"
+    String vKey = computeDeviceVariantKey(dev, dKey)
+    Map schema = getDiscoveredSchemaForDevice(idStr, vKey, dKey)
     if (schema?.preferences instanceof List) {
         for (def item : (List) schema.preferences) {
             if (item instanceof Map && ((Map) item).key?.toString() == prefKey) {
@@ -194,6 +240,40 @@ String lookupDiscoveredDriverPrefType(def dev, String prefKey) {
         }
     }
     return ""
+}
+
+String normalizeSemanticPreferenceTitle(String rawTitle, String fallbackKey) {
+    String base = cleanSchemaText(rawTitle ?: "", 80)
+    if (!base) return fallbackKey ?: ""
+    String s = PREF_TITLE_LEAD_NUM_PATTERN.matcher(base).replaceFirst("").trim()
+    s = PREF_TITLE_TRAIL_NUM_PATTERN.matcher(s).replaceFirst("").trim()
+    while (s.endsWith(":") || s.endsWith("-") || s.endsWith("\u2013") || s.endsWith("\u2014")) {
+        s = s.substring(0, s.length() - 1).trim()
+    }
+    return s ?: base
+}
+
+String buildPreferenceDomainSignature(String pType, Map dMeta) {
+    String tp = (pType ?: "text").toLowerCase()
+    if (tp == "bool" || tp == "boolean") return "bool"
+    if (tp == "enum" && dMeta?.options instanceof List && !((List) dMeta.options).isEmpty()) {
+        List<String> pairs = []
+        for (def o : (List) dMeta.options) {
+            if (o instanceof Map && ((Map) o).value != null) {
+                String ov = ((Map) o).value.toString().trim()
+                String ol = (((Map) o).label ?: ov).toString().trim().toLowerCase()
+                pairs.add("${ov}=${ol}".toString())
+            }
+        }
+        pairs.sort()
+        return "enum_" + Integer.toUnsignedString(pairs.join("|").hashCode(), 16)
+    }
+    if (tp == "number" || tp == "decimal") {
+        String minS = (dMeta?.min != null) ? dMeta.min.toString() : ""
+        String maxS = (dMeta?.max != null) ? dMeta.max.toString() : ""
+        return "num_${minS}_${maxS}"
+    }
+    return tp
 }
 
 private String cleanSchemaText(def raw, int maxLen = 80) {
@@ -295,6 +375,7 @@ synchronized Map syncDiscoveredDriverSchemas(Map body) {
         store.put(driverKey, [
             version      : verStr,
             updatedAt    : now(),
+            isDynamic    : (spec.isDynamic == true),
             preferences  : cleanPrefs,
             customSetters: cleanSetters
         ])
@@ -307,7 +388,7 @@ synchronized Map syncDiscoveredDriverSchemas(Map body) {
         store.keySet().removeIf { Object k -> k != null && !activeDriverKeys.contains(k.toString()) && !incoming.containsKey(k) }
     }
 
-    while (store.size() > 128) {
+    while (store.size() > 220) {
         Object firstKey = store.keySet().iterator().next()
         store.remove(firstKey)
     }
@@ -433,12 +514,13 @@ Map<String, Map> buildDeviceCommandsCatalog(def dev) {
 
 Map<String, Map> getCachedOrBuildDeviceCommandsCatalog(def dev, Map<String, Map<String, Map>> localFallbackCache = null) {
     if (dev == null) return [:]
+    String idStr = dev.id?.toString()?.trim() ?: ""
     String drvIdPart = ""
     String driverName = ""
     try { drvIdPart = (dev.getDriverId() ?: "").toString() } catch (Exception ignored) {}
     try { driverName = (dev.getTypeName() ?: "").toString().trim() } catch (Exception ignored) {}
     String driverKey = "${drvIdPart}:${driverName}"
-    Map discoveredSchema = getDiscoveredSchemaForDriver(driverKey)
+    Map discoveredSchema = getDiscoveredSchemaForDevice(idStr, computeDeviceVariantKey(dev, driverKey), driverKey)
     String staticMetaKey = "${driverKey}|${discoveredSchema?.version ?: ''}|${location?.temperatureScale ?: 'C'}"
     Map staticMeta = DRIVER_STATIC_META_CACHE.get(staticMetaKey)
     if (staticMeta?.cmdMap instanceof Map) {
@@ -652,8 +734,18 @@ Map inspectSingleDevice(def dev, List<String> prefProbeKeys, Boolean skipAttrCac
     String drvIdPart = ""
     try { drvIdPart = (dev.getDriverId() ?: "").toString() } catch (Exception ignored) {}
     String driverKey = "${drvIdPart}:${driverName}"
-    Map discoveredSchema = getDiscoveredSchemaForDriver(driverKey)
-    Map<String, String> customSetters = (discoveredSchema?.customSetters instanceof Map) ? (Map<String, String>) discoveredSchema.customSetters : null
+    String variantKey = computeDeviceVariantKey(dev, driverKey)
+    Map discoveredSchema = getDiscoveredSchemaForDevice(idStr, variantKey, driverKey)
+    Map driverBaseSchema = (discoveredSchema != null && discoveredSchema.customSetters instanceof Map && !((Map) discoveredSchema.customSetters).isEmpty())
+        ? discoveredSchema
+        : getDiscoveredSchemaForDriver(driverKey)
+    Map<String, String> customSetters = (driverBaseSchema?.customSetters instanceof Map) ? (Map<String, String>) driverBaseSchema.customSetters : null
+    String defaultCurrentState = ""
+    try {
+        if (dev.hasProperty("defaultCurrentState")) {
+            defaultCurrentState = (dev.defaultCurrentState ?: "").toString().trim()
+        }
+    } catch (Exception ignored) {}
     String protocol = detectDeviceProtocol(dev)
     String statusStr = ""
     try { statusStr = (dev.getStatus() ?: "").toString().trim() } catch (Exception ignored) {}
@@ -688,10 +780,12 @@ Map inspectSingleDevice(def dev, List<String> prefProbeKeys, Boolean skipAttrCac
         }
 
         List<Map> builtAttrSpecs = []
+        Set<String> builtStateAttrNames = new LinkedHashSet<String>()
         try {
             for (def attrObj : (dev.getSupportedAttributes() ?: [])) {
                 String an = (attrObj?.name ?: "").toString().trim()
                 if (!an || an in IGNORED_INTERNAL_ATTRS || SENSITIVE_ATTR_OR_PREF_PATTERN.matcher(an).matches()) continue
+                builtStateAttrNames.add(an)
                 String dt = ""
                 try { dt = (attrObj.getDataType() ?: "").toString().toUpperCase() } catch (Exception ignored) {}
                 List<String> pVals = []
@@ -720,12 +814,15 @@ Map inspectSingleDevice(def dev, List<String> prefProbeKeys, Boolean skipAttrCac
         } catch (Exception e) {
             debugLog("Failed reading supported attributes for driver '${driverName}': ${e.message}")
         }
+        List<String> sortedStateAttrs = new ArrayList<String>(builtStateAttrNames)
+        sortedStateAttrs.sort { a, b -> a.compareToIgnoreCase(b) }
 
         staticMeta = [
             capabilities      : builtCaps,
             cmdMap            : builtCmdMap,
             sortedCommands    : builtSortedCmds,
-            supportedAttrSpecs: builtAttrSpecs
+            supportedAttrSpecs: builtAttrSpecs,
+            supportedStateAttrs: sortedStateAttrs
         ]
         if (DRIVER_STATIC_META_CACHE.size() > 256) DRIVER_STATIC_META_CACHE.clear()
         DRIVER_STATIC_META_CACHE.put(staticMetaKey, staticMeta)
@@ -847,8 +944,15 @@ Map inspectSingleDevice(def dev, List<String> prefProbeKeys, Boolean skipAttrCac
     }
 
     Map pwrInfo = detectDevicePowerInfo(dev, capabilities, stateRecMap)
+    List<String> baseStateAttrs = (List<String>) (staticMeta.supportedStateAttrs ?: [])
+    List<String> extraStateAttrs = []
+    for (String stKey : stateRecMap.keySet()) {
+        if (!stKey || (stKey in IGNORED_INTERNAL_ATTRS) || SENSITIVE_ATTR_OR_PREF_PATTERN.matcher(stKey).matches()) continue
+        if (!baseStateAttrs.contains(stKey)) extraStateAttrs.add(stKey)
+    }
+    if (!extraStateAttrs.isEmpty()) extraStateAttrs.sort { a, b -> a.compareToIgnoreCase(b) }
 
-    return [
+    Map outRow = [
         id           : idStr,
         displayName  : displayName,
         label        : labelStr,
@@ -857,6 +961,7 @@ Map inspectSingleDevice(def dev, List<String> prefProbeKeys, Boolean skipAttrCac
         driver       : driverName ?: "Unknown Driver",
         driverId     : drvIdPart,
         driverKey    : driverKey,
+        variantKey   : variantKey,
         protocol     : protocol,
         powerSource  : pwrInfo.powerSource,
         batteryPct   : pwrInfo.batteryPct,
@@ -867,9 +972,13 @@ Map inspectSingleDevice(def dev, List<String> prefProbeKeys, Boolean skipAttrCac
         hasConfigure : cmdMap.containsKey("configure"),
         capabilities : capabilities,
         commands     : sortedCommands,
+        stateAttrs   : baseStateAttrs,
         attributes   : sortedAttrs,
         preferences  : prefsMap
     ]
+    if (!extraStateAttrs.isEmpty()) outRow.extraStateAttrs = extraStateAttrs
+    if (defaultCurrentState) outRow.defaultCurrentState = defaultCurrentState
+    return outRow
 }
 
 String inferPreferenceType(def val) {
@@ -902,12 +1011,15 @@ Map buildFullMatrixBootstrapPayload(Boolean skipAttrCache = false, Collection<St
 
         Map row = inspectSingleDevice(dev, prefKeys, skipAttrCache)
         String dKey = (row.driverKey ?: "").toString()
+        String vKey = (row.variantKey ?: dKey).toString()
         List<String> rowCaps = (List<String>) (row.remove("capabilities") ?: [])
         List<Map> rowCmds = (List<Map>) (row.remove("commands") ?: [])
+        List<String> rowStateAttrs = (List<String>) (row.remove("stateAttrs") ?: [])
         if (dKey && !driverCatalog.containsKey(dKey)) {
             driverCatalog.put(dKey, [
                 capabilities: rowCaps,
-                commands    : rowCmds
+                commands    : rowCmds,
+                stateAttrs  : rowStateAttrs
             ])
         }
 
@@ -956,25 +1068,53 @@ Map buildFullMatrixBootstrapPayload(Boolean skipAttrCache = false, Collection<St
         }
         row.attributes = compactAttrs
 
-        Map<String, Map> rowPrefMetaByKey = driverPrefMetaMemo.get(dKey)
+        String schemaLookupKey = "dev:${idStr}|${vKey}|${dKey}"
+        Map<String, Map> rowPrefMetaByKey = driverPrefMetaMemo.get(schemaLookupKey)
         if (rowPrefMetaByKey == null) {
             rowPrefMetaByKey = new HashMap<String, Map>()
-            Map rowDiscSchema = getDiscoveredSchemaForDriver(dKey)
+            Map rowDiscSchema = getDiscoveredSchemaForDevice(idStr, vKey, dKey)
             if (rowDiscSchema?.preferences instanceof List) {
                 for (def pm : (List) rowDiscSchema.preferences) {
                     if (pm instanceof Map && ((Map) pm).key) rowPrefMetaByKey.put(((Map) pm).key.toString(), (Map) pm)
                 }
             }
-            driverPrefMetaMemo.put(dKey, rowPrefMetaByKey)
+            driverPrefMetaMemo.put(schemaLookupKey, rowPrefMetaByKey)
         }
 
         Map<String, Map> devPrefs = (Map<String, Map>) (row.preferences ?: [:])
         Map<String, Object> compactPrefs = new LinkedHashMap<String, Object>()
         for (Map.Entry<String, Map> pe : devPrefs.entrySet()) {
-            String pk = pe.key
+            String nativePk = pe.key
             Map pv = pe.value
-            Map dMeta = rowPrefMetaByKey.get(pk)
-            Map gp = globalPrefSchema.get(pk)
+            String pType = (pv.type ?: "text").toString().toLowerCase()
+            Map dMeta = rowPrefMetaByKey.get(nativePk)
+            String rawTitle = (dMeta?.title ?: nativePk).toString()
+            boolean isGenericParam = GENERIC_PARAM_KEY_PATTERN.matcher(nativePk).matches()
+            String cleanTitle = isGenericParam ? normalizeSemanticPreferenceTitle(rawTitle, nativePk) : cleanSchemaText(rawTitle, 80)
+            boolean hasSemanticTitle = isGenericParam && cleanTitle && !GENERIC_PARAM_KEY_PATTERN.matcher(cleanTitle).matches()
+            String colKey = nativePk
+            String colLabel = nativePk
+            if (hasSemanticTitle) {
+                String tSlug = EDGE_UNDERSCORE_PATTERN.matcher(SLUG_NON_ALNUM_PATTERN.matcher(cleanTitle.toLowerCase()).replaceAll("_")).replaceAll("")
+                if (tSlug.length() > 30) tSlug = tSlug.substring(0, 30)
+                String domSig = buildPreferenceDomainSignature(pType, dMeta)
+                String hashHex = Integer.toUnsignedString("${cleanTitle.toLowerCase()}|${domSig}".hashCode(), 16)
+                colKey = "gp_${tSlug ?: 'param'}_${hashHex}"
+                colLabel = cleanTitle
+            } else {
+                Map existingCol = globalPrefSchema.get(colKey)
+                if (existingCol != null && existingCol.type != pType) {
+                    colKey = "${nativePk}__${pType}"
+                    colLabel = "${nativePk} (${pType})"
+                }
+            }
+
+            if (compactPrefs.containsKey(colKey)) {
+                colKey = "${nativePk}__${pType}"
+                colLabel = cleanTitle ? "${cleanTitle} (${nativePk})" : nativePk
+            }
+
+            Map gp = globalPrefSchema.get(colKey)
             if (gp == null) {
                 Map<String, String> optMap = new LinkedHashMap<String, String>()
                 if (dMeta?.options instanceof List) {
@@ -984,10 +1124,15 @@ Map buildFullMatrixBootstrapPayload(Boolean skipAttrCache = false, Collection<St
                         }
                     }
                 }
-                globalPrefSchema.put(pk, [
-                    key        : pk,
-                    type       : pv.type ?: "text",
-                    title      : (dMeta?.title ?: pk).toString(),
+                Set<String> nativeKeySet = new LinkedHashSet<String>()
+                nativeKeySet.add(nativePk)
+                globalPrefSchema.put(colKey, [
+                    key        : colKey,
+                    label      : colLabel,
+                    type       : pType,
+                    title      : (cleanTitle ?: rawTitle ?: nativePk).toString(),
+                    isSemantic : hasSemanticTitle,
+                    nativeKeys : nativeKeySet,
                     min        : dMeta?.min,
                     max        : dMeta?.max,
                     optMap     : optMap,
@@ -995,7 +1140,8 @@ Map buildFullMatrixBootstrapPayload(Boolean skipAttrCache = false, Collection<St
                 ])
             } else {
                 gp.deviceCount = ((Integer) gp.deviceCount) + 1
-                if ((gp.title == null || gp.title == pk) && dMeta?.title) gp.title = dMeta.title.toString()
+                ((Set<String>) gp.nativeKeys).add(nativePk)
+                if ((gp.title == null || gp.title == colKey) && cleanTitle) gp.title = cleanTitle.toString()
                 if (gp.min == null && dMeta?.min != null) gp.min = dMeta.min
                 if (gp.max == null && dMeta?.max != null) gp.max = dMeta.max
                 if (dMeta?.options instanceof List) {
@@ -1007,7 +1153,11 @@ Map buildFullMatrixBootstrapPayload(Boolean skipAttrCache = false, Collection<St
                     }
                 }
             }
-            compactPrefs.put(pk, pv.value)
+            if (colKey == nativePk) {
+                compactPrefs.put(colKey, pv.value)
+            } else {
+                compactPrefs.put(colKey, [v: pv.value, k: nativePk])
+            }
         }
         row.preferences = compactPrefs
         deviceRows.add(row)
@@ -1034,11 +1184,24 @@ Map buildFullMatrixBootstrapPayload(Boolean skipAttrCache = false, Collection<St
         attrColumns.add(g)
     }
 
-    List<String> prefSchemaKeys = new ArrayList<String>(globalPrefSchema.keySet())
-    prefSchemaKeys.sort { a, b -> a.compareToIgnoreCase(b) }
+    Map<String, Integer> semanticLabelCounts = new HashMap<String, Integer>()
+    for (Map gp : globalPrefSchema.values()) {
+        String lblNorm = (gp.label ?: gp.key ?: "").toString().trim().toLowerCase()
+        if (lblNorm) semanticLabelCounts.put(lblNorm, (semanticLabelCounts.get(lblNorm) ?: 0) + 1)
+    }
+
     List<Map> prefColumns = []
-    for (String pk : prefSchemaKeys) {
-        Map gp = globalPrefSchema.get(pk)
+    for (Map gp : globalPrefSchema.values()) {
+        Set<String> nSet = (Set<String>) gp.remove("nativeKeys")
+        List<String> nList = (nSet != null) ? new ArrayList<String>(nSet) : []
+        nList.sort { a, b -> nordicSortKey(a) <=> nordicSortKey(b) }
+        gp.nativeKeys = nList
+        String lblNorm = (gp.label ?: gp.key ?: "").toString().trim().toLowerCase()
+        if (gp.isSemantic == true && (semanticLabelCounts.get(lblNorm) ?: 0) > 1 && !nList.isEmpty()) {
+            String suffix = nList.take(2).join("/") + (nList.size() > 2 ? "/..." : "")
+            gp.label = "${gp.label} (${suffix})".toString()
+        }
+        gp.remove("isSemantic")
         Map<String, String> optMap = (Map<String, String>) gp.remove("optMap")
         if (optMap != null && !optMap.isEmpty()) {
             List<Map> optsList = []
@@ -1052,6 +1215,10 @@ Map buildFullMatrixBootstrapPayload(Boolean skipAttrCache = false, Collection<St
             gp.options = optsList
         }
         prefColumns.add(gp)
+    }
+    prefColumns.sort { a, b ->
+        int c = nordicSortKey(a.label ?: a.key) <=> nordicSortKey(b.label ?: b.key)
+        return (c != 0) ? c : (nordicSortKey(a.key) <=> nordicSortKey(b.key))
     }
 
     return [

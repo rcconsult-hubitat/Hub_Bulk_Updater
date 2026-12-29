@@ -1,13 +1,13 @@
 {
   "packageName": "Hub Bulk Updater",
   "author": "Rasmus Christiansen",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "minimumHEVersion": "2.4.0",
-  "dateReleased": "2026-12-28",
+  "dateReleased": "2026-12-29",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Bulk_Updater#readme",
   "communityLink": "https://community.hubitat.com/t/release-hub-bulk-updater-modern-ui2-matrix-to-compare-bulk-edit-preferences-states-rooms/168331",
-  "releaseNotes": "v1.0.3: Cleaner single-line sticky matrix headers and non-truncating filter pills across desktop and laptop viewports (concise No Room and Has Value filter labels, adaptive column widths, wrapping dropdowns, and responsive 3-column KPI cards).",
+  "releaseNotes": "v1.1.0: Dynamic per-model and per-device preference discovery for multi-model drivers, hardware-safe semantic title grouping for generic configParam## settings, and bulk Default Current State editing, filtering, and 1-click Undo rollback in Rooms, Default State & Commands view.",
   "bundles": [
     {
       "id": "8a1c3f50-4d2e-4f18-9b7a-110022334400",
@@ -25,7 +25,8 @@
       "location": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/Hub_Bulk_Updater.groovy",
       "required": true,
       "oauth": true,
-      "primary": true
+      "primary": true,
+      "version": "1.1.0"
     }
   ]
 }
