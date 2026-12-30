@@ -76,7 +76,7 @@
 
 | Resource | Footprint & Bounds |
 | :--- | :--- |
-| **Code & HPM Bundle Size** | `1` App + `6` `#include` Libraries — **`406 KB`** Groovy source (`7,562` lines; **`~90 KB`** compressed HPM library `.zip`) |
+| **Code & HPM Bundle Size** | `1` App + `6` `#include` Libraries — **`410 KB`** Groovy source (`7,644` lines; **`~91 KB`** compressed HPM library `.zip`) |
 | **File Manager Disk Storage** | **`0 KB`** (writes zero files to Hubitat File Manager) |
 | **App `state` & Steady-State RAM** | **`~5–112 KB`** bounded app `state` (OAuth/editor keys plus up to `15` Undo snapshots capped at `48 KB` in `state.undoHistory` and up to `220` discovered driver/variant schemas capped at `64 KB` in `state.discoveredDriverSchemas`; UI bundle cache capped at `16` entries). *Platform compile note:* HPM install/update expands committed JVM memory (`freeOSMemory`) by `~12–20 MB` during `groovyc` compilation |
 | **Background CPU & Timers** | **`0%` background CPU** — registers **`0` device event subscriptions and `0` scheduled background jobs** when the app page is closed |

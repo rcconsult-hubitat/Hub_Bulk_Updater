@@ -2,6 +2,14 @@
 
 All notable user-facing changes to **Hub Bulk Updater** (`rcHubBulkUpdater`) are documented in this file.
 
+## [1.1.1] - 2026-12-30
+
+### Changed
+- **Preserve Active Field View Mode on Filter Reset**: Clicking **Reset** in the Device Matrix header now clears search and column filters while keeping the currently selected **Field View** (`Attributes Only`, `Both Attributes & Preferences`, `Driver Preferences Only`, or `Rooms, Default State & Commands`).
+
+### Fixed
+- **Reliable `Default Current State` Persistence (Including Hub Mesh Linked Devices)**: Switched `Default Current State` bulk updates and Undo restores to Hubitat UI2's dedicated `/device/setDefaultCurrentState` endpoint (working across both local devices and Hub Mesh `linked` child devices without triggering driver `updated()`), added live `/device/fullJson` post-save read-back verification for both Room and Default Current State updates, logged per-device metadata failures to Hubitat Logs, and preserved `defaultCurrentState` and `showOnHome` flags when saving Driver Preferences.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

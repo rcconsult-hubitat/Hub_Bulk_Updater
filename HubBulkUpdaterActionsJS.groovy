@@ -201,7 +201,7 @@ String getMatrixActionsControllerJs() {
   }
 
   function fetchDeviceFullJson(devId) {
-    return fetch("/device/fullJson/" + encodeURIComponent(String(devId)), { method: "GET", credentials: "same-origin" })
+    return fetch("/device/fullJson/" + encodeURIComponent(String(devId)), { method: "GET", credentials: "same-origin", cache: "no-store" })
       .then(function(r) {
         if (!r || !r.ok || (r.redirected && r.url && r.url.indexOf("/login") !== -1)) {
           throw new Error("Could not read /device/fullJson/" + devId + " (HTTP " + (r ? r.status : "error") + ")");
@@ -210,7 +210,7 @@ String getMatrixActionsControllerJs() {
       });
   }
 
-  function postDevicePreferencesAndTriggerUpdated(fj, stagedPrefMap) {
+  function postDevicePreferencesAndTriggerUpdated(fj, stagedPrefMap, explicitDefState) {
     var dev = (fj && fj.device) ? fj.device : null;
     if (!dev || !dev.id) return Promise.resolve(true);
     var settingsArr = Array.isArray(fj.settings) ? fj.settings : [];
@@ -237,16 +237,23 @@ String getMatrixActionsControllerJs() {
       var infType = (typeof sVal === "boolean") ? "bool" : ((!isNaN(Number(sVal)) && String(sVal).trim() !== "") ? "number" : "text");
       prefsOut.push({ name: pk, type: infType, value: sVal });
     }
+    var rawDefState = (explicitDefState !== undefined && explicitDefState !== null)
+      ? String(explicitDefState).trim()
+      : String(dev.defaultCurrentState || "").trim();
+    var preservedDefState = (rawDefState === "None" || rawDefState === "__CLEAR__") ? "" : rawDefState;
     var payload = {
+      deviceId: dev.id,
       id: dev.id,
       version: dev.version,
+      defaultCurrentState: preservedDefState,
       commandRetry: Boolean(dev.retryEnabled),
-      showOnHome: Boolean(dev.showOnHome),
+      showOnHome: dev.showOnHome !== false,
       preferences: prefsOut
     };
     return fetch("/device/preference/save", {
       method: "POST",
       credentials: "same-origin",
+      cache: "no-store",
       headers: { "Content-Type": "application/json; charset=UTF-8" },
       body: JSON.stringify(payload)
     }).then(function(r) {
@@ -273,14 +280,12 @@ String getMatrixActionsControllerJs() {
       return fetchDeviceFullJson(devId);
     }).then(function(fj) {
       var chain = Promise.resolve(fj);
-      if (reqRoom || reqDefState) {
+      if (reqRoom) {
         chain = chain.then(function(curFj) {
           var dv = curFj.device || {};
-          var targetRoomId = reqRoom ? resolveHubRoomIdByName(reqRoom) : (Number(dv.roomId) || 0);
-          if (reqRoom && targetRoomId === null) throw new Error("Room '" + reqRoom + "' not found on hub.");
-          var targetDefState = reqDefState
-            ? (reqDefState === "__CLEAR__" ? "" : reqDefState)
-            : String(dv.defaultCurrentState || "");
+          var targetRoomId = resolveHubRoomIdByName(reqRoom);
+          if (targetRoomId === null) throw new Error("Room '" + reqRoom + "' not found on hub.");
+          var keepDefState = String(dv.defaultCurrentState || "").trim();
           var dashIds = Array.isArray(curFj.dashboards)
             ? curFj.dashboards.filter(function(d) { return d && d.selected; }).map(function(d) { return d.id; })
             : [];
@@ -295,8 +300,8 @@ String getMatrixActionsControllerJs() {
             deviceTypeId: dv.deviceTypeId,
             deviceTypeReadableType: dv.deviceTypeReadableType,
             roomId: targetRoomId,
-            defaultCurrentState: targetDefState,
-            showOnHome: Boolean(dv.showOnHome),
+            defaultCurrentState: keepDefState,
+            showOnHome: dv.showOnHome !== false,
             meshEnabled: dv.meshEnabled,
             retryEnabled: dv.retryEnabled,
             meshFullSync: dv.meshFullSync,
@@ -325,22 +330,67 @@ String getMatrixActionsControllerJs() {
           return fetch("/device/update", {
             method: "POST",
             credentials: "same-origin",
+            cache: "no-store",
             headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
             body: params.toString()
           }).then(function(ur) {
             if (!ur || !ur.ok || (ur.redirected && ur.url && ur.url.indexOf("/login") !== -1)) {
-              throw new Error("Device metadata update failed (HTTP " + (ur ? ur.status : "error") + ")");
+              throw new Error("Device Room update failed (HTTP " + (ur ? ur.status : "error") + ")");
             }
             return ur.json();
           }).then(function(uj) {
             if (!uj || uj.status !== "success") {
-              throw new Error("Hub rejected Device metadata update for device #" + devId);
+              throw new Error("Hub rejected Room update for device #" + devId);
             }
-            if (state.hubDefaultStates) state.hubDefaultStates[String(devId)] = targetDefState;
+            return fetchDeviceFullJson(devId);
+          }).then(function(verFj) {
+            var savedRoomId = Number((verFj && verFj.device && verFj.device.roomId) || 0);
+            if (savedRoomId !== Number(targetRoomId)) {
+              throw new Error("Hub did not persist Room '" + reqRoom + "' on device #" + devId);
+            }
+            return verFj;
+          });
+        });
+      }
+      if (reqDefState) {
+        chain = chain.then(function(curFj) {
+          var targetDefState = (reqDefState === "__CLEAR__" || reqDefState === "None") ? "" : reqDefState;
+          var setUrl = "/device/setDefaultCurrentState?id=" + encodeURIComponent(String(devId)) + "&currentState=" + encodeURIComponent(targetDefState);
+          return fetch(setUrl, {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store"
+          }).then(function(dsResp) {
+            if (!dsResp || !dsResp.ok || (dsResp.redirected && dsResp.url && dsResp.url.indexOf("/login") !== -1)) {
+              throw new Error("Default Current State update failed (HTTP " + (dsResp ? dsResp.status : "error") + ")");
+            }
+            return fetchDeviceFullJson(devId);
+          }).then(function(verFj) {
+            var savedDs = String((verFj && verFj.device && verFj.device.defaultCurrentState) || "").trim();
+            if (savedDs === "None") savedDs = "";
+            if (savedDs === targetDefState) return verFj;
+            var isLinkedDev = Boolean(verFj && verFj.device && String(verFj.device.linkedDevice) === "true");
+            if (isLinkedDev) {
+              throw new Error("Hub did not persist Default Current State '" + (targetDefState || "Unset") + "' on linked device #" + devId);
+            }
+            return postDevicePreferencesAndTriggerUpdated(verFj, {}, targetDefState).then(function() {
+              return fetchDeviceFullJson(devId);
+            }).then(function(retryFj) {
+              var retryDs = String((retryFj && retryFj.device && retryFj.device.defaultCurrentState) || "").trim();
+              if (retryDs === "None") retryDs = "";
+              if (retryDs !== targetDefState) {
+                throw new Error("Hub did not persist Default Current State '" + (targetDefState || "Unset") + "' on device #" + devId);
+              }
+              return retryFj;
+            });
+          }).then(function(okFj) {
+            var finalDs = String((okFj && okFj.device && okFj.device.defaultCurrentState) || "").trim();
+            if (finalDs === "None") finalDs = "";
+            if (state.hubDefaultStates) state.hubDefaultStates[String(devId)] = finalDs;
             if (state.deviceById && state.deviceById[String(devId)]) {
-              state.deviceById[String(devId)].defaultCurrentState = targetDefState;
+              state.deviceById[String(devId)].defaultCurrentState = finalDs;
             }
-            return (prefKeys.length > 0) ? fetchDeviceFullJson(devId) : curFj;
+            return okFj;
           });
         });
       }
@@ -658,6 +708,7 @@ String getMatrixActionsControllerJs() {
           var succeededCount = 0;
           var failedCount = 0;
           var totalOps = 0;
+          var stepFailures = [];
 ''' + "\n" + '''
           function runNextDevice(idx) {
             if (el("deviceMatrixCard") === null || !document.body.contains(el("deviceMatrixCard"))) return;
@@ -696,6 +747,11 @@ String getMatrixActionsControllerJs() {
               if (hasErr) {
                 failedCount++;
                 var errMsg = (r0 && Array.isArray(r0.errors) && r0.errors.join("; ")) || (r0 && r0.error) || (res && res.error) || "Update failed";
+                stepFailures.push({
+                  deviceId: String(item.device.id || item.changeSpec.deviceId || ""),
+                  displayName: String(item.device.displayName || ""),
+                  error: errMsg
+                });
                 if (statEl) {
                   statEl.className = "rc-meta-pill rc-status-err";
                   statEl.title = errMsg;
@@ -712,12 +768,18 @@ String getMatrixActionsControllerJs() {
                 }
               });
             }).catch(function(err) {
-              if (typeof console !== "undefined" && console.warn) console.warn("[Hub Bulk Updater] Bulk update step failed:", err && err.message ? err.message : err);
+              var errDetail = err && err.message ? err.message : "Request error";
+              if (typeof console !== "undefined" && console.warn) console.warn("[Hub Bulk Updater] Bulk update step failed:", errDetail);
               if (rowEl) rowEl.classList.remove("is-active-row");
               failedCount++;
+              stepFailures.push({
+                deviceId: String(item.device.id || item.changeSpec.deviceId || ""),
+                displayName: String(item.device.displayName || ""),
+                error: errDetail
+              });
               if (statEl) {
                 statEl.className = "rc-meta-pill rc-status-err";
-                statEl.title = err && err.message ? err.message : "Request error";
+                statEl.title = errDetail;
                 statEl.innerHTML = '<i class="fa-regular fa-triangle-exclamation"></i><span>Failed</span>';
               }
             }).then(function() {
@@ -732,7 +794,8 @@ String getMatrixActionsControllerJs() {
                 apiPost("/api/bulk/apply", {
                   finalizeBatch: true,
                   undoBatchId: batchId,
-                  summary: finalSummaryStr
+                  summary: finalSummaryStr,
+                  stepFailures: stepFailures
                 }).then(function(finRes) {
                   if (finRes && Array.isArray(finRes.undoHistory)) state.undoHistory = finRes.undoHistory;
                 }).catch(function(finErr) {
@@ -742,6 +805,7 @@ String getMatrixActionsControllerJs() {
                 });
                 if (pTxt) pTxt.innerHTML = "Verifying updated states across <strong>" + succeededCount + "</strong> device(s)...";
                 setTimeout(function() {
+                  if (el("deviceMatrixCard") === null || !document.body.contains(el("deviceMatrixCard"))) return;
                   reloadBootstrapData(true, runExpected).then(function() {
                     if (failedCount === 0) state.bulkDraft = { room: "", defaultState: "", attributes: {}, preferences: {} };
                     setBulkUpdateBtnDomState(false, "", "fa-bolt");
@@ -1195,7 +1259,7 @@ String getMatrixActionsControllerJs() {
     el("resetFiltersBtn").addEventListener("click", function(ev) {
       ev.preventDefault();
       ev.stopPropagation();
-      var keepView = (state.filters && state.filters.fieldView === "rooms") ? "rooms" : "attrs";
+      var keepView = (state.filters && state.filters.fieldView) ? state.filters.fieldView : "attrs";
       state.filters = { search: "", fieldView: keepView, selectedOnly: false, category: "", room: "", defaultState: "", capability: "", driver: "", protocol: "", colFilters: {} };
       if (el("fieldViewFilter")) {
         el("fieldViewFilter").value = keepView;

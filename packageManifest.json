@@ -1,13 +1,13 @@
 {
   "packageName": "Hub Bulk Updater",
   "author": "Rasmus Christiansen",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "minimumHEVersion": "2.4.0",
-  "dateReleased": "2026-12-29",
+  "dateReleased": "2026-12-30",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Bulk_Updater/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Bulk_Updater#readme",
   "communityLink": "https://community.hubitat.com/t/release-hub-bulk-updater-modern-ui2-matrix-to-compare-bulk-edit-preferences-states-rooms/168331",
-  "releaseNotes": "v1.1.0: Dynamic per-model and per-device preference discovery for multi-model drivers, hardware-safe semantic title grouping for generic configParam## settings, and bulk Default Current State editing, filtering, and 1-click Undo rollback in Rooms, Default State & Commands view.",
+  "releaseNotes": "v1.1.1: Fixed Default Current State bulk updates and Undo restores across all local and Hub Mesh linked devices using Hubitat UI2's dedicated /device/setDefaultCurrentState endpoint with post-save read-back verification, preserved Default Current State & Show on Home flags when saving Driver Preferences, and kept active Field View mode on Reset.",
   "bundles": [
     {
       "id": "8a1c3f50-4d2e-4f18-9b7a-110022334400",
@@ -26,7 +26,7 @@
       "required": true,
       "oauth": true,
       "primary": true,
-      "version": "1.1.0"
+      "version": "1.1.1"
     }
   ]
 }

@@ -838,13 +838,7 @@ String getMatrixCoreControllerJs() {
   }
 
   function getVisibleDevices() {
-    var q = (state.filters.search || "").trim().toLowerCase();
     var fv = state.filters.fieldView || "attrs";
-    var cat = state.filters.category || "";
-    var rm = state.filters.room || "";
-    var cap = state.filters.capability || "";
-    var drv = state.filters.driver || "";
-    var proto = state.filters.protocol || "";
     var colFlts = state.filters.colFilters || {};
     var activeColFltKeys = [];
     var prefLblMaps = {};

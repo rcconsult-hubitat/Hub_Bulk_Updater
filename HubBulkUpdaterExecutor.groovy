@@ -531,6 +531,21 @@ private synchronized void updateUndoBatchSummary(String batchId, String summary)
 
 Map executeBulkChangesPayload(Map body) {
     if (body?.finalizeBatch == true) {
+        if (body?.stepFailures instanceof List) {
+            List rawFails = (List) body.stepFailures
+            int maxLog = Math.min(rawFails.size(), 50)
+            for (int fi = 0; fi < maxLog; fi++) {
+                def fObj = rawFails[fi]
+                if (!(fObj instanceof Map)) continue
+                Map fm = (Map) fObj
+                String fId = cleanSchemaText((fm.deviceId ?: "").toString().trim(), 32)
+                String fName = cleanSchemaText((fm.displayName ?: "Device ${fId}").toString().trim(), 100)
+                String fErr = sanitizeLogMessage(cleanSchemaText((fm.error ?: "Update failed").toString().trim(), 180))
+                if (fId) {
+                    warnLog("Device '${fName}' (#${fId}) update failed: ${fErr}")
+                }
+            }
+        }
         String finalSummary = cleanSchemaText((body?.summary ?: "").toString().trim(), 200)
         String undoBatchId = (body?.undoBatchId ?: "").toString().trim()
         if (undoBatchId && finalSummary) {
@@ -610,7 +625,7 @@ Map executeBulkChangesPayload(Map body) {
         for (Map op : ops) {
             try {
                 if (op.kind == "room" || op.kind == "defaultCurrentState") {
-                    // Authoritative roomId & defaultCurrentState updates run via authenticated /device/update in browser runner; backend records op & Undo snapshot
+                    // Authoritative roomId (/device/update) & defaultCurrentState (/device/setDefaultCurrentState) run with read-back verification in browser runner; backend records op & Undo snapshot
                 } else if (op.kind == "preference") {
                     applyDevicePreferenceSetting(dev, op.key.toString(), op.type.toString(), op.value)
                     hadPrefOp = true
